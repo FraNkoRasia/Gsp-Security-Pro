@@ -15,6 +15,24 @@ const formatoHoras = (valor: number) => {
 }
 const HORAS_BASE_MENSUAL = 200
 
+// Escala de antigüedad publicada en la tabla de S.U.V.I.C.O. adjuntada.
+const porcentajePorAntiguedad = (anios: number): number => {
+  if (anios <= 0) return 0
+  if (anios <= 5) return anios * 2
+  if (anios <= 10) return 10 + (anios - 5) * 1.5
+  if (anios <= 15) return 17.5 + (anios - 10)
+  return 22.5 + (anios - 15)
+}
+
+// El aniversario se reconoce desde el primer día del mes de ingreso.
+const calcularAniosAntiguedad = (fechaIngreso: string, mesLiquidacion: string): number => {
+  if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(fechaIngreso) || !/^\\d{4}-\\d{2}$/.test(mesLiquidacion)) return 0
+  const [anioIngreso, mesIngreso] = fechaIngreso.slice(0, 7).split('-').map(Number)
+  const [anioLiquidacion, numeroMesLiquidacion] = mesLiquidacion.split('-').map(Number)
+  const diferencia = anioLiquidacion - anioIngreso
+  return Math.max(0, diferencia - (numeroMesLiquidacion < mesIngreso ? 1 : 0))
+}
+
 const fechaLocal = (fecha: Date) => `${fecha.getFullYear()}-${String(fecha.getMonth() + 1).padStart(2, '0')}`
 
 const fechaClave = (fecha: Date) =>
@@ -30,6 +48,37 @@ export const CalculadoraSueldo: React.FC<CalculadoraSueldoProps> = ({ vigiladorI
   const [mes, setMes] = useState(() => mesInicial || fechaLocal(new Date()))
   useEffect(() => { if (mesInicial) setMes(mesInicial) }, [mesInicial])
   const [config, setConfig] = useState<ConfiguracionSalarial | null>(null)
+  const [fechaIngreso, setFechaIngreso] = useState('')
+
+  // La fecha de ingreso pertenece a la ficha técnica (fichas_vigiladores).
+  // Se resuelve tanto para la calculadora propia como para la vista del administrador.
+  useEffect(() => {
+    let cancelado = false
+    const cargarFechaIngreso = async () => {
+      setFechaIngreso('')
+      if (!idVigilador || !supabase) return
+      try {
+        let registro = await supabase.from('vigiladores').select('id').eq('id_usuario', idVigilador).maybeSingle()
+        if (!registro.data && !registro.error) {
+          registro = await supabase.from('vigiladores').select('id').eq('id', idVigilador).maybeSingle()
+        }
+        if (registro.error) throw registro.error
+        if (!registro.data) return
+        const { data, error } = await supabase.from('fichas_vigiladores')
+          .select('fecha_ingreso').eq('id_vigilador', registro.data.id).maybeSingle()
+        if (error) throw error
+        if (!cancelado) setFechaIngreso(data?.fecha_ingreso || '')
+      } catch (error) {
+        console.error('No se pudo cargar la fecha de ingreso para calcular antigüedad:', error)
+        if (!cancelado) setFechaIngreso('')
+      }
+    }
+    void cargarFechaIngreso()
+    return () => { cancelado = true }
+  }, [idVigilador])
+
+  const aniosAntiguedad = useMemo(() => calcularAniosAntiguedad(fechaIngreso, mes), [fechaIngreso, mes])
+  const porcentajeAntiguedad = useMemo(() => porcentajePorAntiguedad(aniosAntiguedad), [aniosAntiguedad])
   const [configuracionDisponible, setConfiguracionDisponible] = useState(false)
   const [cargandoConfiguracion, setCargandoConfiguracion] = useState(true)
 
@@ -185,25 +234,27 @@ export const CalculadoraSueldo: React.FC<CalculadoraSueldoProps> = ({ vigiladorI
 
   const liquidacion = useMemo(() => {
     if (!config) return null
+    const antiguedad = redondearImporte(config.basico * porcentajeAntiguedad / 100)
+    const basicoConAntiguedad = config.basico + antiguedad
     const valorHora = config.divisorHora > 0 ? config.basico / config.divisorHora : 0
     // El porcentaje nocturno se expresa como porcentaje del sueldo básico por cada hora:
     // 0.1 equivale a 0.1% del básico (no al 10% del valor hora).
     const porcentajeNocturno = config.porcentajeNocturno / 100
     // El adicional nocturno corresponde a todas las horas nocturnas trabajadas,
     // incluidas las que coinciden con un feriado. El feriado se paga aparte.
-    const adicionalNocturno = config.basico * porcentajeNocturno * horas.nocturnas
+    const adicionalNocturno = basicoConAntiguedad * porcentajeNocturno * horas.nocturnas
     // El recargo extra nocturno del 50% se conserva como concepto separado.
-    const recargoNocturnoExtras = config.basico * porcentajeNocturno * horas.extrasNocturnas * (config.recargoHorasExtras / 100)
+    const recargoNocturnoExtras = basicoConAntiguedad * porcentajeNocturno * horas.extrasNocturnas * (config.recargoHorasExtras / 100)
     const adicionalFeriadoDiurno = horas.feriadoDiurno * valorHora * (config.recargoFeriado / 100)
     // El adicional nocturno ya está contemplado sobre todas las horas nocturnas;
     // En las horas nocturnas feriadas se liquida también el adicional nocturno
     // dentro del concepto Feriados, además del adicional nocturno general.
-    const adicionalFeriadoNocturno = horas.feriadoNocturno * (valorHora * (config.recargoFeriado / 100) + config.basico * porcentajeNocturno)
+    const adicionalFeriadoNocturno = horas.feriadoNocturno * (valorHora * (config.recargoFeriado / 100) + basicoConAntiguedad * porcentajeNocturno)
     const adicionalFeriado = adicionalFeriadoDiurno + adicionalFeriadoNocturno
     // Todas las horas extra se agrupan en un solo concepto, sin distinguir diurnas y nocturnas.
     const adicionalHorasExtras =
       (horas.extrasDiurnas + horas.extrasNocturnas) * valorHora * (1 + config.recargoHorasExtras / 100)
-    const remunerativo = config.basico + config.presentismo + adicionalNocturno + recargoNocturnoExtras + adicionalFeriado + adicionalHorasExtras
+    const remunerativo = config.basico + antiguedad + config.presentismo + adicionalNocturno + recargoNocturnoExtras + adicionalFeriado + adicionalHorasExtras
 
     // Cada concepto se redondea individualmente, como en el recibo oficial.
     const descuentoJubilacion = redondearImporte(remunerativo * config.descuentoJubilacion / 100)
@@ -220,8 +271,8 @@ export const CalculadoraSueldo: React.FC<CalculadoraSueldoProps> = ({ vigiladorI
     const netoViaticos = config.viaticos - descuentoSindicatoViaticos
     const netoNoRem = config.noRemunerativo - descuentoNoRem
     const neto = totalHaberes - totalDescuentos + config.redondeo
-    return { adicionalNocturno, recargoNocturnoExtras, adicionalFeriado, adicionalFeriadoDiurno, adicionalFeriadoNocturno, adicionalHorasExtras, remunerativo, totalHaberes, totalDescuentos, descuentoJubilacion, descuentoLey19032, descuentoObraSocial, descuentoSindicato, descuentoRem, descuentoSindicatoViaticos, descuentoNoRem, netoRem, netoViaticos, netoNoRem, neto }
-  }, [config, horas])
+    return { antiguedad, adicionalNocturno, recargoNocturnoExtras, adicionalFeriado, adicionalFeriadoDiurno, adicionalFeriadoNocturno, adicionalHorasExtras, remunerativo, totalHaberes, totalDescuentos, descuentoJubilacion, descuentoLey19032, descuentoObraSocial, descuentoSindicato, descuentoRem, descuentoSindicatoViaticos, descuentoNoRem, netoRem, netoViaticos, netoNoRem, neto }
+  }, [config, horas, porcentajeAntiguedad])
 
 
 
@@ -271,6 +322,7 @@ export const CalculadoraSueldo: React.FC<CalculadoraSueldoProps> = ({ vigiladorI
           <h3 className="font-bold text-slate-900 dark:text-white">Detalle de la liquidación</h3>
           {[
             ['Sueldo básico', config.basico],
+            [`Antigüedad (${aniosAntiguedad} ${aniosAntiguedad === 1 ? 'año' : 'años'})`, liquidacion.antiguedad],
             ['Presentismo', config.presentismo],
             [`Horas nocturnas normales · ${horas.nocturnas.toFixed(2)} hs`, liquidacion.adicionalNocturno],
             [`Horas extras al ${config.recargoHorasExtras}% · ${horas.extras.toFixed(2)} hs`, liquidacion.adicionalHorasExtras],
