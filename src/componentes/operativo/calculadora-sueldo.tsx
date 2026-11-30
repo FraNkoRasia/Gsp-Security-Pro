@@ -26,7 +26,7 @@ const porcentajePorAntiguedad = (anios: number): number => {
 
 // El aniversario se reconoce desde el primer día del mes de ingreso.
 const calcularAniosAntiguedad = (fechaIngreso: string, mesLiquidacion: string): number => {
-  if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(fechaIngreso) || !/^\\d{4}-\\d{2}$/.test(mesLiquidacion)) return 0
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(fechaIngreso) || !/^\d{4}-\d{2}$/.test(mesLiquidacion)) return 0
   const [anioIngreso, mesIngreso] = fechaIngreso.slice(0, 7).split('-').map(Number)
   const [anioLiquidacion, numeroMesLiquidacion] = mesLiquidacion.split('-').map(Number)
   const diferencia = anioLiquidacion - anioIngreso
