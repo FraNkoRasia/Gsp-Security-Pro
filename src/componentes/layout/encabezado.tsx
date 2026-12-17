@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { Menu, X, Globe, Sun, Moon, LogOut } from 'lucide-react'
+import { Menu, X, Globe, Sun, Moon, LogOut, UserRound } from 'lucide-react'
 import { ModalInstalacion } from '@/componentes/pwa/modal-instalacion'
 import { obtenerEstadoDispositivo, type EstadoInstalacion } from '@/utilidades/deteccion-plataforma'
 import { Insignia } from '@/componentes/ui/insignia'
