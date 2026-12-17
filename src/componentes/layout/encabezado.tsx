@@ -224,6 +224,22 @@ export const Encabezado: React.FC<PropiedadesEncabezado> = ({ alIrAInicio }) => 
                 </div>
               )}
 
+              {estaAutenticado && usuario && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMenuMovilAbierto(false)
+                    window.dispatchEvent(new Event('gsp:abrir-perfil'))
+                  }}
+                  className="w-full flex items-center gap-3 rounded-xl border border-blue-200 bg-blue-50 p-3 text-left text-sm font-bold text-blue-700 transition-colors hover:bg-blue-100 dark:border-blue-900/50 dark:bg-blue-950/30 dark:text-blue-300 dark:hover:bg-blue-950/60"
+                >
+                  <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-blue-100 dark:bg-blue-900/50">
+                    <UserRound className="h-5 w-5" />
+                  </span>
+                  <span>Mi perfil</span>
+                </button>
+              )}
+
               {/* Preferencias de Idioma y Tema en Menú Móvil */}
               <div className="space-y-3 pt-2">
                 <span className="text-xs font-bold uppercase tracking-wider text-slate-400 block">
