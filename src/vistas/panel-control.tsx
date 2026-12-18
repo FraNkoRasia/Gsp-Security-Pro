@@ -267,7 +267,7 @@ export const VistaPanelControl: React.FC = () => {
         </div>
       ) : (
         <>
-          <div className={(esVigilador || esAdmin || esEncargado || usuario.rol === 'supervisor' ? "hidden md:grid" : "grid") + " grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2 pb-2 border-b border-slate-200 dark:border-slate-800/80"}>
+          <div className="hidden md:flex md:flex-wrap md:items-stretch md:gap-2 w-full pb-2 border-b border-slate-200 dark:border-slate-800/80">
             {pestanas.map((p) => {
               const estaActiva = pestanaRenderizada === p.id
               return (
@@ -276,7 +276,7 @@ export const VistaPanelControl: React.FC = () => {
                   type="button"
                   onClick={() => { 
                     if (esAdmin && pestanaRenderizada === 'grillaObjetivo' && grillaConCambios && p.id !== pestanaRenderizada) { setPestanaPendiente(p.id); setModalSalidaGrilla(true) } else setPestanaActiva(p.id) }}
-                  className={`flex items-center justify-center gap-1.5 px-2 sm:px-3 py-2.5 rounded-xl font-bold text-[11px] sm:text-xs text-center transition-all cursor-pointer select-none min-w-0 ${
+                  className={`flex flex-1 basis-[180px] items-center justify-center gap-1.5 px-2 sm:px-3 py-2.5 rounded-xl font-bold text-[11px] sm:text-xs text-center transition-all cursor-pointer select-none min-w-0 ${
                     estaActiva
                       ? 'bg-blue-600 text-white shadow-md shadow-blue-500/20'
                       : 'bg-white dark:bg-slate-900/60 text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-800/80'
