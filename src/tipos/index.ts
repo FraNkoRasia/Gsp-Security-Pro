@@ -88,6 +88,7 @@ export interface Turno {
   es_domingo: boolean
   horas_extra: number
   id_tipo_turno?: string | null
+  es_refuerzo?: boolean
   estado: 'programado' | 'cumplido' | 'ausente' | 'reemplazado'
 }
 
