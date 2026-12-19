@@ -294,7 +294,25 @@ export const GrillaMensual: React.FC<{ objetivoInicial?: string; soloLectura?: b
         console.error('No se pudo cargar el orden de vigiladores:', error)
         setOrdenVigiladores([])
       } else {
-        setOrdenVigiladores((data || []).map(row => row.id_vigilador))
+        const idsReales = (data || []).map(row => row.id_vigilador)
+        if (idsReales.length === 0) {
+          setOrdenVigiladores([])
+          return
+        }
+        // La tabla de orden guarda vigiladores.id; la grilla usa perfiles.id
+        // cuando el vigilador tiene una cuenta vinculada (id_usuario).
+        const { data: vigiladoresDb, error: errorVigiladores } = await supabase
+          .from('vigiladores')
+          .select('id,id_usuario')
+          .in('id', idsReales)
+        if (cancelado) return
+        if (errorVigiladores) {
+          console.error('No se pudieron resolver los IDs del orden de vigiladores:', errorVigiladores)
+          setOrdenVigiladores([])
+        } else {
+          const idVisualPorIdReal = new Map((vigiladoresDb || []).map(v => [v.id, v.id_usuario || v.id]))
+          setOrdenVigiladores(idsReales.map(id => idVisualPorIdReal.get(id) || id))
+        }
       }
     }
     void cargarOrden()
