@@ -137,13 +137,18 @@ export const ComputosMensuales: React.FC = () => {
 
   const filas = useMemo<FilaComputo[]>(() => {
     if (!objetivoId) return []
-    const vigiladoresObjetivo = vigiladores.filter(v =>
-      asignaciones.some(a => a.id_vigilador === v.id && a.id_objetivo === objetivoId &&
-        a.fecha_inicio <= `${mes}-31` && (!a.fecha_fin || a.fecha_fin >= `${mes}-01`))
+    // La nómina del cómputo se obtiene de los registros de ese objetivo y mes,
+    // no de todo el historial de asignaciones. Así un vigilador trasladado
+    // no aparece en dos objetivos por una asignación anterior sin turnos.
+    const turnosDelObjetivoMes = turnos.filter(t =>
+      t.id_objetivo === objetivoId &&
+      t.fecha.startsWith(mes) &&
+      t.estado !== 'reemplazado'
     )
-    const turnosObjetivo = eliminarTurnosDuplicados(turnos.filter(t =>
-      t.id_objetivo === objetivoId && t.fecha.startsWith(mes) &&
-      t.tipo !== 'franco' && t.estado !== 'reemplazado' && t.horas_totales > 0
+    const idsVigiladoresObjetivo = new Set(turnosDelObjetivoMes.map(t => t.id_vigilador))
+    const vigiladoresObjetivo = vigiladores.filter(v => idsVigiladoresObjetivo.has(v.id))
+    const turnosObjetivo = eliminarTurnosDuplicados(turnosDelObjetivoMes.filter(t =>
+      t.tipo !== 'franco' && t.horas_totales > 0
     ))
     return vigiladoresObjetivo.map(vigilador => {
       const propios = turnosObjetivo.filter(t => t.id_vigilador === vigilador.id)
