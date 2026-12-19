@@ -34,10 +34,27 @@ const formatearHorasCasillero = (turno: Turno) => {
   return `${Math.floor(minutos / 60)}:${String(minutos % 60).padStart(2, '0')}`
 }
 
+const calcularDistribucionRefuerzo = (inicio: string, fin: string) => {
+  const [hi, mi] = inicio.split(':').map(Number)
+  const [hf, mf] = fin.split(':').map(Number)
+  const inicioMin = hi * 60 + mi
+  let finMin = hf * 60 + mf
+  if (![hi, mi, hf, mf].every(Number.isInteger) || hi < 0 || hi > 23 || hf < 0 || hf > 23 || mi < 0 || mi > 59 || mf < 0 || mf > 59 || finMin === inicioMin) return null
+  if (finMin < inicioMin) finMin += 24 * 60
+  const total = finMin - inicioMin
+  if (total <= 0 || total > 24 * 60) return null
+  let nocturnos = 0
+  for (let minuto = 0; minuto < total; minuto++) {
+    const hora = (inicioMin + minuto) % (24 * 60)
+    if (hora >= 21 * 60 || hora < 6 * 60) nocturnos++
+  }
+  return { horas: total / 60, nocturnas: nocturnos / 60, diurnas: (total - nocturnos) / 60 }
+}
+
 const fechaClave = (fecha: Date) =>
   `${fecha.getFullYear()}-${String(fecha.getMonth() + 1).padStart(2, '0')}-${String(fecha.getDate()).padStart(2, '0')}`
 
-type OperacionGrilla = { id_vigilador: string; fecha: string; codigo: string; id_tipo_turno?: string | null }
+type OperacionGrilla = { id_vigilador: string; fecha: string; codigo: string; id_tipo_turno?: string | null; hora_inicio?: string; hora_fin?: string }
 
 export const GrillaMensual: React.FC<{ objetivoInicial?: string; soloLectura?: boolean; ocultarTitulo?: boolean; onCambiosPendientesChange?: (pendientes: boolean) => void }> = ({ objetivoInicial = '', soloLectura = false, ocultarTitulo = false, onCambiosPendientesChange }) => {
   const { objetivos, vigiladores, asignaciones, turnos, tiposTurno, guardarGrillaMensual } = useOperativo()
@@ -183,7 +200,11 @@ export const GrillaMensual: React.FC<{ objetivoInicial?: string; soloLectura?: b
     ...Object.values(borradores).filter(op => op.codigo !== 'borrar').map(op => {
       const tipoAtajo = op.id_tipo_turno ? tiposTurno.find(t => t.id === op.id_tipo_turno) : null
       let tipo: Turno['tipo'] = 'diurno', horas = 12, inicio = '07:00', fin = '19:00', diurnas = 12, nocturnas = 0
-      if (tipoAtajo) { horas = tipoAtajo.horas; tipo = tipoAtajo.tipo === 'mixto' ? 'especial' : tipoAtajo.tipo === 'franco' ? 'franco' : tipoAtajo.tipo; inicio = tipoAtajo.hora_inicio || '00:00'; fin = tipoAtajo.hora_fin || '00:00'; diurnas = tipo === 'diurno' ? horas : 0; nocturnas = tipo === 'nocturno' ? horas : 0; if (tipo === 'franco') { horas = 0; diurnas = 0; nocturnas = 0 } }
+      if (op.codigo === 'REFUERZO') {
+        const distribucion = calcularDistribucionRefuerzo(op.hora_inicio || '', op.hora_fin || '')
+        if (distribucion) { horas = distribucion.horas; tipo = 'especial'; inicio = op.hora_inicio!; fin = op.hora_fin!; diurnas = distribucion.diurnas; nocturnas = distribucion.nocturnas }
+        else { horas = 0; tipo = 'especial'; inicio = op.hora_inicio || '00:00'; fin = op.hora_fin || '00:00'; diurnas = 0; nocturnas = 0 }
+      } else if (tipoAtajo) { horas = tipoAtajo.horas; tipo = tipoAtajo.tipo === 'mixto' ? 'especial' : tipoAtajo.tipo === 'franco' ? 'franco' : tipoAtajo.tipo; inicio = tipoAtajo.hora_inicio || '00:00'; fin = tipoAtajo.hora_fin || '00:00'; diurnas = tipo === 'diurno' ? horas : 0; nocturnas = tipo === 'nocturno' ? horas : 0; if (tipo === 'franco') { horas = 0; diurnas = 0; nocturnas = 0 } }
       else if (op.codigo === '12🌙') { tipo = 'nocturno'; inicio = '19:00'; fin = '07:00'; diurnas = 3; nocturnas = 9 }
       else if (op.codigo === '10') { tipo = 'especial'; horas = 10; inicio = '08:00'; fin = '18:00'; diurnas = 10 }
       else if (op.codigo === '8') { tipo = 'diurno'; horas = 8; inicio = '08:00'; fin = '16:00'; diurnas = 8 }
@@ -253,6 +274,10 @@ export const GrillaMensual: React.FC<{ objetivoInicial?: string; soloLectura?: b
   } | null>(null)
 
   const [modalTiposTurnoAbierto, setModalTiposTurnoAbierto] = useState(false)
+  const [modalRefuerzoAbierto, setModalRefuerzoAbierto] = useState(false)
+  const [horaInicioRefuerzo, setHoraInicioRefuerzo] = useState('15:00')
+  const [horaFinRefuerzo, setHoraFinRefuerzo] = useState('23:00')
+  const [errorRefuerzo, setErrorRefuerzo] = useState('')
   // Filtrado de vigiladores
   const vigiladoresMostrados = objetivoSeleccionado
     ? vigiladores.filter((v) => asignaciones.some((a) => a.id_vigilador === v.id && a.id_objetivo === objetivoSeleccionado && a.activa))
@@ -276,7 +301,7 @@ export const GrillaMensual: React.FC<{ objetivoInicial?: string; soloLectura?: b
     setModalEdicionAbierto(true)
   }
 
-  const aplicarCodigoTurno = (codigo: string, idTipoTurno?: string) => {
+  const aplicarCodigoTurno = (codigo: string, idTipoTurno?: string, horario?: { hora_inicio: string; hora_fin: string }) => {
     if (!celdaEditando) return
     const clave = claveBorrador(celdaEditando.idVigilador, celdaEditando.fecha)
     const turnoOriginal = turnos.find(
@@ -303,7 +328,8 @@ export const GrillaMensual: React.FC<{ objetivoInicial?: string; soloLectura?: b
         id_vigilador: celdaEditando.idVigilador,
         fecha: celdaEditando.fecha,
         codigo,
-        id_tipo_turno: idTipoTurno || null
+        id_tipo_turno: idTipoTurno || null,
+        ...(codigo === 'REFUERZO' && horario ? { hora_inicio: horario.hora_inicio, hora_fin: horario.hora_fin } : {})
       }
       return siguientes
     })
@@ -428,6 +454,7 @@ export const GrillaMensual: React.FC<{ objetivoInicial?: string; soloLectura?: b
       )
     }
     const personalizado = t.id_tipo_turno ? tiposTurno.find((x) => x.id === t.id_tipo_turno) : null
+    if (!personalizado && t.tipo === 'especial' && t.id_tipo_turno === null) return <span className="text-slate-700 dark:text-slate-200 font-extrabold flex flex-col items-center justify-center leading-none gap-0.5"><span className="text-[10px]">{t.horas_totales}h</span><span className="text-[8px]">Refuerzo</span></span>
     return <span className="text-emerald-700 dark:text-emerald-400 font-extrabold flex flex-col items-center justify-center leading-none gap-0.5"><span className="text-[10px]">{personalizado?.abreviatura || t.horas_totales}</span><span className="text-[8px] text-slate-600 dark:text-slate-400">{personalizado?.nombre || 'Especial'}</span></span>
   }
 
@@ -756,7 +783,7 @@ td.total{border-left:.3mm solid #9cc9ee;background:linear-gradient(145deg,#f3faf
                                 ? 'bg-amber-500/10 border-amber-500/70 dark:bg-amber-950/50'
                                 : turno.tipo === 'nocturno'
                                 ? 'bg-blue-500/10 border-blue-500/70 dark:bg-blue-950/50'
-                                : 'bg-emerald-500/10 border-emerald-500/60 dark:bg-emerald-950/40'
+                                : turno.id_tipo_turno === null && turno.tipo === 'especial' ? 'bg-slate-200/80 border-slate-400 dark:bg-slate-800/70 dark:border-slate-600' : 'bg-emerald-500/10 border-emerald-500/60 dark:bg-emerald-950/40'
                             }`}
                           >
                             {turno?.horas_extra ? <span title={`${formatearHorasCasillero(turno)} hs total, incluye horas extra aprobadas`}>{obtenerEtiquetaTurno(turno)}</span> : obtenerEtiquetaTurno(turno)}
@@ -871,7 +898,9 @@ td.total{border-left:.3mm solid #9cc9ee;background:linear-gradient(145deg,#f3faf
             </div>
             <div className="grid grid-cols-2 gap-2 text-xs">
               {tiposTurno.filter(t=>(t.id_objetivo===objetivoSeleccionado||t.id_objetivo===null)&&t.activo&&t.tipo!=='mixto'&&t.tipo!=='especial').map(t=>{const icono=t.tipo==='diurno'?'☀️':t.tipo==='nocturno'?'🌙':t.tipo==='franco'?'🛌':'🔹';const nombre=t.tipo==='franco'?'Franco':`${t.horas}Hs ${t.tipo==='diurno'?'Diurno':t.tipo==='nocturno'?'Nocturno':'Diurno'}`;return <button key={t.id} type="button" onClick={()=>aplicarCodigoTurno(t.abreviatura,t.id)} className={`p-3 rounded-xl border hover:scale-102 transition-all text-left cursor-pointer ${t.tipo==='diurno'?'bg-amber-50 dark:bg-amber-950/40 border-amber-300 dark:border-amber-800':t.tipo==='nocturno'?'bg-blue-50 dark:bg-blue-950/40 border-blue-300 dark:border-blue-800':t.tipo==='franco'?'bg-emerald-50 dark:bg-emerald-950/40 border-emerald-300 dark:border-emerald-800':'bg-slate-100 dark:bg-slate-900 border-slate-300 dark:border-slate-800'}`}><div className={`font-bold ${t.tipo==='diurno'?'text-amber-700 dark:text-amber-400':t.tipo==='nocturno'?'text-blue-600 dark:text-blue-400':t.tipo==='franco'?'text-emerald-700 dark:text-emerald-400':'text-slate-800 dark:text-slate-200'}`}>{icono} {nombre}</div><div className="text-[11px] text-slate-500 dark:text-slate-400 mt-1">{t.hora_inicio&&t.hora_fin?`${t.hora_inicio} → ${t.hora_fin}`:`${t.horas} hs`}</div></button>})}
-              {tiposTurno.filter(t=>(t.id_objetivo===objetivoSeleccionado||t.id_objetivo===null)&&t.activo&&t.tipo!=='mixto'&&t.tipo!=='especial').length===0&&<div className="col-span-2 rounded-xl border border-dashed border-slate-300 dark:border-slate-700 p-5 text-center text-xs text-slate-500">No hay atajos configurados. Creá uno para comenzar.</div>}              <button type="button" onClick={()=>aplicarCodigoTurno('borrar')} className="p-3 rounded-xl bg-red-50 dark:bg-red-950/30 border border-red-200 dark:border-red-900/60 text-left cursor-pointer"><div className="font-bold text-red-600 dark:text-red-400">Borrar Guardia</div><div className="text-[11px] text-slate-500 mt-1">Dejar sin turno asignado</div></button>
+              {tiposTurno.filter(t=>(t.id_objetivo===objetivoSeleccionado||t.id_objetivo===null)&&t.activo&&t.tipo!=='mixto'&&t.tipo!=='especial').length===0&&<div className="col-span-2 rounded-xl border border-dashed border-slate-300 dark:border-slate-700 p-5 text-center text-xs text-slate-500">No hay atajos configurados. Creá uno para comenzar.</div>}
+              <button type="button" onClick={()=>{setErrorRefuerzo('');setModalRefuerzoAbierto(true)}} className="p-3 rounded-xl bg-slate-100 dark:bg-slate-800/70 border border-slate-400 dark:border-slate-600 text-left cursor-pointer hover:bg-slate-200 dark:hover:bg-slate-700"><div className="font-bold text-slate-700 dark:text-slate-200">◼ Refuerzo</div><div className="text-[11px] text-slate-500 dark:text-slate-400 mt-1">Horario variable · cálculo automático</div></button>
+              <button type="button" onClick={()=>aplicarCodigoTurno('borrar')} className="p-3 rounded-xl bg-red-50 dark:bg-red-950/30 border border-red-200 dark:border-red-900/60 text-left cursor-pointer"><div className="font-bold text-red-600 dark:text-red-400">Borrar Guardia</div><div className="text-[11px] text-slate-500 mt-1">Dejar sin turno asignado</div></button>
             </div>
           </div>
 
@@ -887,6 +916,17 @@ td.total{border-left:.3mm solid #9cc9ee;background:linear-gradient(145deg,#f3faf
         </div>
       </Dialogo>
 
+      <Dialogo abierto={modalRefuerzoAbierto} alCerrar={()=>setModalRefuerzoAbierto(false)} titulo="Asignar Refuerzo" subtitulo="Ingresá el horario real de esta guardia. La franja nocturna se calcula de 21:00 a 06:00." tamano="chico">
+        <div className="space-y-4">
+          <div className="grid grid-cols-2 gap-3">
+            <label className="text-xs font-semibold text-slate-600 dark:text-slate-300">Hora de inicio<input type="time" value={horaInicioRefuerzo} onChange={e=>setHoraInicioRefuerzo(e.target.value)} className="mt-1 w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 p-3 text-base"/></label>
+            <label className="text-xs font-semibold text-slate-600 dark:text-slate-300">Hora de finalización<input type="time" value={horaFinRefuerzo} onChange={e=>setHoraFinRefuerzo(e.target.value)} className="mt-1 w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 p-3 text-base"/></label>
+          </div>
+          {(() => { const d=calcularDistribucionRefuerzo(horaInicioRefuerzo,horaFinRefuerzo); return d ? <div className="rounded-xl bg-slate-100 dark:bg-slate-800 p-3 text-sm text-slate-700 dark:text-slate-200"><div className="font-bold">Total: {formatearTotalDiario(d.horas)} horas</div><div className="mt-1">Diurnas: {formatearTotalDiario(d.diurnas)} hs · Nocturnas: {formatearTotalDiario(d.nocturnas)} hs</div></div> : <p className="text-xs text-red-600">El horario debe ser válido y no puede tener inicio y fin iguales.</p> })()}
+          {errorRefuerzo&&<p className="text-xs text-red-600">{errorRefuerzo}</p>}
+          <div className="flex justify-end gap-2"><Boton variante="secundario" onClick={()=>setModalRefuerzoAbierto(false)}>Cancelar</Boton><Boton variante="primario" onClick={()=>{const d=calcularDistribucionRefuerzo(horaInicioRefuerzo,horaFinRefuerzo);if(!d){setErrorRefuerzo('Revisá las horas ingresadas.');return}aplicarCodigoTurno('REFUERZO',undefined,{hora_inicio:horaInicioRefuerzo,hora_fin:horaFinRefuerzo});setModalRefuerzoAbierto(false)}}>Asignar Refuerzo</Boton></div>
+        </div>
+      </Dialogo>
       {modalTiposTurnoAbierto && <GestionTiposTurno objetivoId={objetivoSeleccionado} alCerrar={()=>setModalTiposTurnoAbierto(false)} />}
 
 
