@@ -170,8 +170,10 @@ export const ComputosMensuales: React.FC = () => {
       // Luego se imputan a este objetivo solo las horas extra que se hicieron aquí.
       let extrasDiurnas = 0, extrasNocturnas = 0
       let minutosAcumulados = 0
+      const idEmpresaObjetivo = objetivos.find(objetivo => objetivo.id === objetivoId)?.id_empresa
       const turnosDelVigiladorMes = eliminarTurnosDuplicados(turnos.filter(turno =>
         turno.id_vigilador === vigilador.id &&
+        turno.id_empresa === idEmpresaObjetivo &&
         turno.fecha.startsWith(mes) &&
         turno.tipo !== 'franco' &&
         turno.estado !== 'reemplazado' &&
