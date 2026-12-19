@@ -1,5 +1,6 @@
--- Permite asignar Refuerzos con horarios variables y distribución diurna/nocturna automática.
--- La franja nocturna utilizada es 21:00 a 06:00 (hora local del turno).
+-- Horarios variables de Refuerzo. Franja nocturna: 21:00 a 06:00.
+ALTER TABLE public.turnos ADD COLUMN IF NOT EXISTS es_refuerzo boolean NOT NULL DEFAULT false;
+
 CREATE OR REPLACE FUNCTION public.guardar_grilla_mensual(
   p_id_objetivo uuid,
   p_mes date,
@@ -32,6 +33,7 @@ DECLARE
   v_feriado boolean;
   v_minutos_total integer;
   v_minutos_nocturnos integer;
+  v_es_refuerzo boolean := false;
 BEGIN
   IF v_usuario IS NULL THEN
     RAISE EXCEPTION 'Debe iniciar sesión para guardar la grilla.' USING ERRCODE = '42501';
@@ -106,7 +108,9 @@ BEGIN
       CONTINUE;
     END IF;
 
+    v_es_refuerzo := false;
     IF v_codigo = 'REFUERZO' THEN
+      v_es_refuerzo := true;
       IF coalesce(v_op->>'hora_inicio','') !~ '^([01][0-9]|2[0-3]):[0-5][0-9]
       SELECT tt.horas, tt.tipo, coalesce(tt.hora_inicio, '00:00'::time), coalesce(tt.hora_fin, '00:00'::time)
       INTO v_horas, v_tipo, v_inicio, v_fin
@@ -147,20 +151,20 @@ BEGIN
     IF v_existente IS NULL THEN
       INSERT INTO public.turnos (
         id_empresa, id_objetivo, id_vigilador, fecha, hora_inicio, hora_fin,
-        horas_totales, tipo, horas_diurnas, horas_nocturnas, es_feriado,
+        horas_totales, tipo, horas_diurnas, horas_nocturnas, es_refuerzo, es_feriado,
         es_domingo, id_tipo_turno, estado
       )
       VALUES (
         (SELECT o.id_empresa FROM public.objetivos o WHERE o.id = p_id_objetivo),
         p_id_objetivo, v_id_vigilador, v_fecha, v_inicio, v_fin,
-        v_horas, v_tipo, v_diurnas, v_nocturnas, v_feriado,
+        v_horas, v_tipo, v_diurnas, v_nocturnas, v_es_refuerzo, v_feriado,
         EXTRACT(DOW FROM v_fecha) = 0, v_id_tipo, 'programado'
       );
     ELSE
       UPDATE public.turnos SET
         hora_inicio = v_inicio, hora_fin = v_fin, horas_totales = v_horas,
         tipo = v_tipo, horas_diurnas = v_diurnas, horas_nocturnas = v_nocturnas,
-        es_feriado = v_feriado, es_domingo = EXTRACT(DOW FROM v_fecha) = 0,
+        es_refuerzo = v_es_refuerzo, es_feriado = v_feriado, es_domingo = EXTRACT(DOW FROM v_fecha) = 0,
         id_tipo_turno = v_id_tipo, estado = 'programado', actualizado_en = now()
       WHERE id = v_existente;
     END IF;
