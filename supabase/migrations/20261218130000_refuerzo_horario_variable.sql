@@ -106,7 +106,33 @@ BEGIN
     v_es_refuerzo := false;
     IF v_codigo = 'REFUERZO' THEN
       v_es_refuerzo := true;
-      IF coalesce(v_op->>'hora_inicio','') !~ '^([01][0-9]|2[0-3]):[0-5][0-9]
+      IF v_op->>'hora_inicio' IS NULL OR v_op->>'hora_fin' IS NULL THEN
+        RAISE EXCEPTION 'El horario de Refuerzo es obligatorio.' USING ERRCODE = '22023';
+      END IF;
+      BEGIN
+        v_inicio := (v_op->>'hora_inicio')::time;
+        v_fin := (v_op->>'hora_fin')::time;
+      EXCEPTION WHEN others THEN
+        RAISE EXCEPTION 'El horario de Refuerzo es inválido.' USING ERRCODE = '22023';
+      END;
+      IF v_inicio = v_fin THEN
+        RAISE EXCEPTION 'El inicio y el fin de Refuerzo no pueden ser iguales.' USING ERRCODE = '22023';
+      END IF;
+      v_minutos_total := extract(epoch FROM (v_fin - v_inicio))::integer / 60;
+      IF v_minutos_total < 0 THEN v_minutos_total := v_minutos_total + 1440; END IF;
+      IF v_minutos_total <= 0 OR v_minutos_total > 1440 THEN
+        RAISE EXCEPTION 'La duración de Refuerzo debe ser de hasta 24 horas.' USING ERRCODE = '22023';
+      END IF;
+      SELECT count(*) INTO v_minutos_nocturnos
+      FROM generate_series(0, v_minutos_total - 1) AS gs(minuto)
+      WHERE ((v_inicio + make_interval(mins => gs.minuto))::time >= time '21:00'
+          OR (v_inicio + make_interval(mins => gs.minuto))::time < time '06:00');
+      v_horas := v_minutos_total::numeric / 60;
+      v_nocturnas := v_minutos_nocturnos::numeric / 60;
+      v_diurnas := v_horas - v_nocturnas;
+      v_tipo := 'especial';
+      v_id_tipo := NULL;
+    ELSIF v_id_tipo IS NOT NULL THEN
       SELECT tt.horas, tt.tipo, coalesce(tt.hora_inicio, '00:00'::time), coalesce(tt.hora_fin, '00:00'::time)
       INTO v_horas, v_tipo, v_inicio, v_fin
       FROM public.tipos_turno tt
@@ -184,183 +210,3 @@ BEGIN
   RETURN jsonb_build_object('ok', true, 'primera_creacion', NOT v_creada);
 END;
 $function$
-
-         OR coalesce(v_op->>'hora_fin','') !~ '^([01][0-9]|2[0-3]):[0-5][0-9]
-      SELECT tt.horas, tt.tipo, coalesce(tt.hora_inicio, '00:00'::time), coalesce(tt.hora_fin, '00:00'::time)
-      INTO v_horas, v_tipo, v_inicio, v_fin
-      FROM public.tipos_turno tt
-      WHERE tt.id = v_id_tipo AND tt.activo = true
-        AND tt.id_empresa = (SELECT o.id_empresa FROM public.objetivos o WHERE o.id = p_id_objetivo)
-        AND (tt.id_objetivo IS NULL OR tt.id_objetivo = p_id_objetivo);
-      IF NOT FOUND THEN
-        RAISE EXCEPTION 'El atajo seleccionado no existe o no pertenece a este objetivo.' USING ERRCODE = '42501';
-      END IF;
-      v_tipo := CASE WHEN v_tipo = 'mixto' THEN 'especial' ELSE v_tipo END;
-      IF v_tipo NOT IN ('diurno', 'nocturno', 'franco', 'especial') THEN v_tipo := 'especial'; END IF;
-      IF v_tipo = 'franco' THEN v_horas := 0; END IF;
-      v_diurnas := CASE WHEN v_tipo = 'diurno' THEN v_horas ELSE 0 END;
-      v_nocturnas := CASE WHEN v_tipo = 'nocturno' THEN v_horas ELSE 0 END;
-    ELSE
-      v_horas := 12; v_tipo := 'diurno'; v_inicio := '07:00'; v_fin := '19:00'; v_diurnas := 12; v_nocturnas := 0;
-      IF v_codigo = '12🌙' THEN
-        v_tipo := 'nocturno'; v_inicio := '19:00'; v_fin := '07:00'; v_diurnas := 3; v_nocturnas := 9;
-      ELSIF v_codigo = '10' THEN
-        v_tipo := 'especial'; v_horas := 10; v_inicio := '08:00'; v_fin := '18:00'; v_diurnas := 10; v_nocturnas := 0;
-      ELSIF v_codigo = '8' THEN
-        v_tipo := 'diurno'; v_horas := 8; v_inicio := '08:00'; v_fin := '16:00'; v_diurnas := 8; v_nocturnas := 0;
-      ELSIF v_codigo = 'F' THEN
-        v_tipo := 'franco'; v_horas := 0; v_inicio := '00:00'; v_fin := '00:00'; v_diurnas := 0; v_nocturnas := 0;
-      ELSIF v_codigo NOT IN ('12☀️', '12🌙', '10', '8', 'F') THEN
-        RAISE EXCEPTION 'Código de turno inválido.' USING ERRCODE = '22023';
-      END IF;
-    END IF;
-
-    SELECT EXISTS(
-      SELECT 1 FROM public.feriados f
-      WHERE f.fecha = v_fecha
-        AND (f.id_empresa IS NULL OR f.id_empresa = (SELECT o.id_empresa FROM public.objetivos o WHERE o.id = p_id_objetivo))
-    ) INTO v_feriado;
-
-    IF v_existente IS NULL THEN
-      INSERT INTO public.turnos(
-        id_empresa, id_objetivo, id_vigilador, fecha, hora_inicio, hora_fin,
-        horas_totales, tipo, horas_diurnas, horas_nocturnas, es_feriado,
-        es_domingo, id_tipo_turno, estado
-      )
-      VALUES(
-        (SELECT o.id_empresa FROM public.objetivos o WHERE o.id = p_id_objetivo),
-        p_id_objetivo, v_id_vigilador, v_fecha, v_inicio, v_fin, v_horas, v_tipo,
-        v_diurnas, v_nocturnas, v_feriado, EXTRACT(DOW FROM v_fecha) = 0,
-        v_id_tipo, 'programado'
-      );
-    ELSE
-      UPDATE public.turnos SET
-        hora_inicio = v_inicio, hora_fin = v_fin, horas_totales = v_horas,
-        tipo = v_tipo, horas_diurnas = v_diurnas, horas_nocturnas = v_nocturnas,
-        es_feriado = v_feriado, es_domingo = EXTRACT(DOW FROM v_fecha) = 0,
-        id_tipo_turno = v_id_tipo, estado = 'programado', actualizado_en = now()
-      WHERE id = v_existente;
-    END IF;
-
-    IF NOT (v_id_vigilador = ANY(v_vigiladores_procesados)) THEN
-      v_vigiladores_procesados := array_append(v_vigiladores_procesados, v_id_vigilador);
-    END IF;
-  END LOOP;
-
-  FOREACH v_id_vigilador IN ARRAY v_vigiladores_procesados LOOP
-    INSERT INTO public.grillas_mensuales_vigiladores(id_objetivo, mes, id_vigilador, id_empresa, creada_por)
-    VALUES(
-      p_id_objetivo, p_mes, v_id_vigilador,
-      (SELECT o.id_empresa FROM public.objetivos o WHERE o.id = p_id_objetivo), v_usuario
-    )
-    ON CONFLICT(id_objetivo, mes, id_vigilador) DO NOTHING;
-  END LOOP;
-
-  INSERT INTO public.grillas_mensuales(id_objetivo, mes, id_empresa, creada_por)
-  VALUES(p_id_objetivo, p_mes, (SELECT o.id_empresa FROM public.objetivos o WHERE o.id = p_id_objetivo), v_usuario)
-  ON CONFLICT(id_objetivo, mes) DO NOTHING;
-
-  RETURN jsonb_build_object('ok', true, 'primera_creacion', NOT v_creada);
-END;
-$function$
- THEN
-        RAISE EXCEPTION 'El horario de Refuerzo es inválido.' USING ERRCODE = '22023';
-      END IF;
-      v_inicio := (v_op->>'hora_inicio')::time;
-      v_fin := (v_op->>'hora_fin')::time;
-      IF v_inicio = v_fin THEN
-        RAISE EXCEPTION 'El inicio y el fin de Refuerzo no pueden ser iguales.' USING ERRCODE = '22023';
-      END IF;
-      v_minutos_total := extract(epoch FROM (v_fin - v_inicio))::integer / 60;
-      IF v_minutos_total < 0 THEN v_minutos_total := v_minutos_total + 1440; END IF;
-      IF v_minutos_total <= 0 OR v_minutos_total > 1440 THEN
-        RAISE EXCEPTION 'La duración de Refuerzo debe ser de hasta 24 horas.' USING ERRCODE = '22023';
-      END IF;
-      SELECT count(*) INTO v_minutos_nocturnos
-      FROM generate_series(0, v_minutos_total - 1) AS gs(minuto)
-      WHERE ((v_inicio + make_interval(mins => minuto))::time >= time '21:00'
-          OR (v_inicio + make_interval(mins => minuto))::time < time '06:00');
-      v_horas := v_minutos_total::numeric / 60;
-      v_nocturnas := v_minutos_nocturnos::numeric / 60;
-      v_diurnas := v_horas - v_nocturnas;
-      v_tipo := 'especial';
-      v_id_tipo := NULL;
-    ELSIF v_id_tipo IS NOT NULL THEN
-      SELECT tt.horas, tt.tipo, coalesce(tt.hora_inicio, '00:00'::time), coalesce(tt.hora_fin, '00:00'::time)
-      INTO v_horas, v_tipo, v_inicio, v_fin
-      FROM public.tipos_turno tt
-      WHERE tt.id = v_id_tipo AND tt.activo = true
-        AND tt.id_empresa = (SELECT o.id_empresa FROM public.objetivos o WHERE o.id = p_id_objetivo)
-        AND (tt.id_objetivo IS NULL OR tt.id_objetivo = p_id_objetivo);
-      IF NOT FOUND THEN
-        RAISE EXCEPTION 'El atajo seleccionado no existe o no pertenece a este objetivo.' USING ERRCODE = '42501';
-      END IF;
-      v_tipo := CASE WHEN v_tipo = 'mixto' THEN 'especial' ELSE v_tipo END;
-      IF v_tipo NOT IN ('diurno', 'nocturno', 'franco', 'especial') THEN v_tipo := 'especial'; END IF;
-      IF v_tipo = 'franco' THEN v_horas := 0; END IF;
-      v_diurnas := CASE WHEN v_tipo = 'diurno' THEN v_horas ELSE 0 END;
-      v_nocturnas := CASE WHEN v_tipo = 'nocturno' THEN v_horas ELSE 0 END;
-    ELSE
-      v_horas := 12; v_tipo := 'diurno'; v_inicio := '07:00'; v_fin := '19:00'; v_diurnas := 12; v_nocturnas := 0;
-      IF v_codigo = '12🌙' THEN
-        v_tipo := 'nocturno'; v_inicio := '19:00'; v_fin := '07:00'; v_diurnas := 3; v_nocturnas := 9;
-      ELSIF v_codigo = '10' THEN
-        v_tipo := 'especial'; v_horas := 10; v_inicio := '08:00'; v_fin := '18:00'; v_diurnas := 10; v_nocturnas := 0;
-      ELSIF v_codigo = '8' THEN
-        v_tipo := 'diurno'; v_horas := 8; v_inicio := '08:00'; v_fin := '16:00'; v_diurnas := 8; v_nocturnas := 0;
-      ELSIF v_codigo = 'F' THEN
-        v_tipo := 'franco'; v_horas := 0; v_inicio := '00:00'; v_fin := '00:00'; v_diurnas := 0; v_nocturnas := 0;
-      ELSIF v_codigo NOT IN ('12☀️', '12🌙', '10', '8', 'F') THEN
-        RAISE EXCEPTION 'Código de turno inválido.' USING ERRCODE = '22023';
-      END IF;
-    END IF;
-
-    SELECT EXISTS(
-      SELECT 1 FROM public.feriados f
-      WHERE f.fecha = v_fecha
-        AND (f.id_empresa IS NULL OR f.id_empresa = (SELECT o.id_empresa FROM public.objetivos o WHERE o.id = p_id_objetivo))
-    ) INTO v_feriado;
-
-    IF v_existente IS NULL THEN
-      INSERT INTO public.turnos(
-        id_empresa, id_objetivo, id_vigilador, fecha, hora_inicio, hora_fin,
-        horas_totales, tipo, horas_diurnas, horas_nocturnas, es_feriado,
-        es_domingo, id_tipo_turno, estado
-      )
-      VALUES(
-        (SELECT o.id_empresa FROM public.objetivos o WHERE o.id = p_id_objetivo),
-        p_id_objetivo, v_id_vigilador, v_fecha, v_inicio, v_fin, v_horas, v_tipo,
-        v_diurnas, v_nocturnas, v_feriado, EXTRACT(DOW FROM v_fecha) = 0,
-        v_id_tipo, 'programado'
-      );
-    ELSE
-      UPDATE public.turnos SET
-        hora_inicio = v_inicio, hora_fin = v_fin, horas_totales = v_horas,
-        tipo = v_tipo, horas_diurnas = v_diurnas, horas_nocturnas = v_nocturnas,
-        es_feriado = v_feriado, es_domingo = EXTRACT(DOW FROM v_fecha) = 0,
-        id_tipo_turno = v_id_tipo, estado = 'programado', actualizado_en = now()
-      WHERE id = v_existente;
-    END IF;
-
-    IF NOT (v_id_vigilador = ANY(v_vigiladores_procesados)) THEN
-      v_vigiladores_procesados := array_append(v_vigiladores_procesados, v_id_vigilador);
-    END IF;
-  END LOOP;
-
-  FOREACH v_id_vigilador IN ARRAY v_vigiladores_procesados LOOP
-    INSERT INTO public.grillas_mensuales_vigiladores(id_objetivo, mes, id_vigilador, id_empresa, creada_por)
-    VALUES(
-      p_id_objetivo, p_mes, v_id_vigilador,
-      (SELECT o.id_empresa FROM public.objetivos o WHERE o.id = p_id_objetivo), v_usuario
-    )
-    ON CONFLICT(id_objetivo, mes, id_vigilador) DO NOTHING;
-  END LOOP;
-
-  INSERT INTO public.grillas_mensuales(id_objetivo, mes, id_empresa, creada_por)
-  VALUES(p_id_objetivo, p_mes, (SELECT o.id_empresa FROM public.objetivos o WHERE o.id = p_id_objetivo), v_usuario)
-  ON CONFLICT(id_objetivo, mes) DO NOTHING;
-
-  RETURN jsonb_build_object('ok', true, 'primera_creacion', NOT v_creada);
-END;
-$function$
-
