@@ -67,15 +67,11 @@ export const GrillaMensual: React.FC<{ objetivoInicial?: string; soloLectura?: b
   const suprimirClickRef = useRef(false)
 
   const iniciarArrastre = (evento: React.PointerEvent<HTMLDivElement>) => {
-    // El arrastre por puntero se reserva para pantallas táctiles.
-    // En escritorio el mouse debe poder hacer clic en cada celda sin que
-    // un pequeño movimiento del cursor convierta el clic en un arrastre.
-    if (evento.pointerType !== 'touch') return
-    if (evento.button !== 0) return
+    // Permite arrastrar con el mouse en desktop y con el dedo en móviles.
+    // El clic normal sobre una celda sigue funcionando si no hay desplazamiento.
+    if (evento.button !== 0 || evento.isPrimary === false) return
     const contenedor = contenedorDesplazamientoRef.current
     if (!contenedor) return
-    // No capturar el puntero al iniciar un clic: en escritorio eso puede
-    // retargetear el evento click al contenedor y evitar que se edite la celda.
     arrastreRef.current = {
       activo: true,
       inicioX: evento.clientX,
@@ -93,8 +89,8 @@ export const GrillaMensual: React.FC<{ objetivoInicial?: string; soloLectura?: b
       if (!arrastre.seMovio) {
         arrastre.seMovio = true
         suprimirClickRef.current = true
-        // Capturar solo después de detectar un arrastre real. Así un clic
-        // normal llega a la celda tanto con mouse como con pantalla táctil.
+        // Capturar solo después de detectar un arrastre real para no
+        // interferir con los clics normales de edición de turnos.
         evento.currentTarget.setPointerCapture(evento.pointerId)
       }
       evento.preventDefault()
