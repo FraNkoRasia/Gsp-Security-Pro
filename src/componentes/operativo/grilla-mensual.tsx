@@ -315,30 +315,34 @@ export const GrillaMensual: React.FC<{ objetivoInicial?: string; soloLectura?: b
 
   const moverVigilador = async (idVigilador: string, direccion: -1 | 1) => {
     if (!esAdministrador || !objetivoActual?.id_empresa || !supabase || guardandoOrdenVigiladores) return
-    const ordenActual = vigiladoresMostrados.map(v => v.id)
-    const indice = ordenActual.indexOf(idVigilador)
+    const ordenAnterior = vigiladoresMostrados.map(v => v.id)
+    const ordenNuevo = [...ordenAnterior]
+    const indice = ordenNuevo.indexOf(idVigilador)
     const destino = indice + direccion
-    if (indice < 0 || destino < 0 || destino >= ordenActual.length) return
-    ;[ordenActual[indice], ordenActual[destino]] = [ordenActual[destino], ordenActual[indice]]
+    if (indice < 0 || destino < 0 || destino >= ordenNuevo.length) return
+    ;[ordenNuevo[indice], ordenNuevo[destino]] = [ordenNuevo[destino], ordenNuevo[indice]]
+
+    // Actualizar primero la vista para que el movimiento sea inmediato.
+    setOrdenVigiladores(ordenNuevo)
     setGuardandoOrdenVigiladores(true)
     setErrorGuardado('')
-    const filas = ordenActual.map((id_vigilador, posicion) => ({
-      id_objetivo: objetivoSeleccionado,
-      id_empresa: objetivoActual.id_empresa,
-      id_vigilador,
-      posicion,
-      actualizado_en: new Date().toISOString(),
-    }))
-    const { error } = await supabase
-      .from('orden_vigiladores_grilla')
-      .upsert(filas, { onConflict: 'id_objetivo,id_vigilador' })
-    if (error) {
-      console.error('No se pudo guardar el orden de vigiladores:', error)
-      setErrorGuardado('No se pudo guardar el nuevo orden. Revisá tu conexión e intentá nuevamente.')
-    } else {
-      setOrdenVigiladores(ordenActual)
+    try {
+      const { error } = await supabase.rpc('guardar_orden_vigiladores_grilla', {
+        p_id_objetivo: objetivoSeleccionado,
+        p_orden: ordenNuevo.map((id_vigilador, posicion) => ({ id_vigilador, posicion })),
+      })
+      if (error) {
+        console.error('No se pudo guardar el orden de vigiladores:', error)
+        setOrdenVigiladores(ordenAnterior)
+        setErrorGuardado(`No se pudo guardar el orden: ${error.message}`)
+      }
+    } catch (error) {
+      console.error('Error al guardar el orden de vigiladores:', error)
+      setOrdenVigiladores(ordenAnterior)
+      setErrorGuardado(error instanceof Error ? error.message : 'No se pudo guardar el nuevo orden.')
+    } finally {
+      setGuardandoOrdenVigiladores(false)
     }
-    setGuardandoOrdenVigiladores(false)
   }
   const abrirEditarCelda = (idVig: string, nombreVig: string, dia: number) => {
     const diaStr = dia < 10 ? `0${dia}` : `${dia}`
