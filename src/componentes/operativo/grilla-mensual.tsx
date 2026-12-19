@@ -210,7 +210,7 @@ export const GrillaMensual: React.FC<{ objetivoInicial?: string; soloLectura?: b
       else if (op.codigo === '8') { tipo = 'diurno'; horas = 8; inicio = '08:00'; fin = '16:00'; diurnas = 8 }
       else if (op.codigo === 'F') { tipo = 'franco'; horas = 0; inicio = '00:00'; fin = '00:00'; diurnas = 0 }
       const fechaObj = new Date(`${op.fecha}T12:00:00`)
-      return { id: `borrador:${claveBorrador(op.id_vigilador, op.fecha)}`, id_empresa: objetivoActual?.id_empresa || '', id_objetivo: objetivoSeleccionado, id_vigilador: op.id_vigilador, fecha: op.fecha, hora_inicio: inicio, hora_fin: fin, horas_totales: horas, tipo, horas_diurnas: diurnas, horas_nocturnas: nocturnas, es_feriado: false, es_domingo: fechaObj.getDay() === 0, horas_extra: 0, id_tipo_turno: op.id_tipo_turno || null, estado: 'programado' as const }
+      return { id: `borrador:${claveBorrador(op.id_vigilador, op.fecha)}`, id_empresa: objetivoActual?.id_empresa || '', id_objetivo: objetivoSeleccionado, id_vigilador: op.id_vigilador, fecha: op.fecha, hora_inicio: inicio, hora_fin: fin, horas_totales: horas, tipo, horas_diurnas: diurnas, horas_nocturnas: nocturnas, es_refuerzo: op.codigo === 'REFUERZO', es_feriado: false, es_domingo: fechaObj.getDay() === 0, horas_extra: 0, id_tipo_turno: op.id_tipo_turno || null, estado: 'programado' as const }
     })
   ]
   const fechaMesSeleccionado = new Date(anioSeleccionado, numeroMesSeleccionado - 1, 1)
@@ -454,7 +454,7 @@ export const GrillaMensual: React.FC<{ objetivoInicial?: string; soloLectura?: b
       )
     }
     const personalizado = t.id_tipo_turno ? tiposTurno.find((x) => x.id === t.id_tipo_turno) : null
-    if (!personalizado && t.tipo === 'especial' && t.id_tipo_turno === null) return <span className="text-slate-700 dark:text-slate-200 font-extrabold flex flex-col items-center justify-center leading-none gap-0.5"><span className="text-[10px]">{t.horas_totales}h</span><span className="text-[8px]">Refuerzo</span></span>
+    if (t.es_refuerzo) return <span className="text-slate-700 dark:text-slate-200 font-extrabold flex flex-col items-center justify-center leading-none gap-0.5"><span className="text-[10px]">{t.horas_totales}h</span><span className="text-[8px]">Refuerzo</span></span>
     return <span className="text-emerald-700 dark:text-emerald-400 font-extrabold flex flex-col items-center justify-center leading-none gap-0.5"><span className="text-[10px]">{personalizado?.abreviatura || t.horas_totales}</span><span className="text-[8px] text-slate-600 dark:text-slate-400">{personalizado?.nombre || 'Especial'}</span></span>
   }
 
@@ -491,8 +491,8 @@ export const GrillaMensual: React.FC<{ objetivoInicial?: string; soloLectura?: b
           const turno = turnosVisibles.find((item) => item.id_vigilador === vigilador.id && item.id_objetivo === objetivoSeleccionado && item.fecha === fecha)
           if (!turno) return '<td class="sin-turno">O</td>'
           const codigo = turno.tipo === 'franco' ? 'F' : turno.horas_extra > 0 ? formatearHorasCasillero(turno) : `${turno.horas_totales}h`
-          const iconoTurno = turno.tipo === 'diurno' ? '☀' : turno.tipo === 'nocturno' ? '☾' : turno.tipo === 'franco' ? '' : '◆'
-          const claseTurno = turno.tipo === 'diurno' ? 'turno-diurno' : turno.tipo === 'nocturno' ? 'turno-nocturno' : turno.tipo === 'franco' ? 'turno-franco' : 'turno-especial'
+          const iconoTurno = turno.es_refuerzo ? '◼' : turno.tipo === 'diurno' ? '☀' : turno.tipo === 'nocturno' ? '☾' : turno.tipo === 'franco' ? '' : '◆'
+          const claseTurno = turno.es_refuerzo ? 'turno-refuerzo' : turno.tipo === 'diurno' ? 'turno-diurno' : turno.tipo === 'nocturno' ? 'turno-nocturno' : turno.tipo === 'franco' ? 'turno-franco' : 'turno-especial'
           const icono = iconoTurno ? `<span class="icono-turno">${iconoTurno}</span>` : ''
           const estiloExtra = turno.horas_extra > 0 ? ' turno-con-extra' : ''
           return `<td><span class="turno-casillero ${claseTurno}${estiloExtra}"><strong>${escaparHtml(codigo)}</strong>${icono}</span></td>`
@@ -544,6 +544,7 @@ body{font-family:Arial,Helvetica,sans-serif;color:#082f63;background:#fff}
 .muestra.nocturno{background:linear-gradient(145deg,#6b5be9,#4335bd);color:#fff}
 .muestra.feriado{background:linear-gradient(145deg,#ff5576,#e92c53);color:#fff}
 .muestra.franco{background:linear-gradient(145deg,#55a977,#318354);color:#fff}
+.muestra.refuerzo{background:linear-gradient(145deg,#e2e8f0,#cbd5e1);color:#334155}
 .horas-globales{min-width:48mm;display:flex;align-items:center;justify-content:center;gap:2mm;padding:2mm 3mm;border:.3mm solid #c3e1fa;border-radius:2mm;background:linear-gradient(145deg,#dff1ff,#c5e4fc);color:#082f63;font-size:12px;font-weight:900;text-align:center;white-space:nowrap;box-shadow:inset 0 .3mm .5mm #fff}\n.icono-horas-globales{display:inline-block;flex:none;font-size:28px;line-height:1}
 .quincena{min-height:0;min-width:0;display:flex;flex-direction:column;overflow:hidden;border:.35mm solid #83b9e8;border-radius:2.3mm;background:#fff;box-shadow:0 .5mm 1.2mm rgba(15,65,110,.1)}
 .encabezado-quincena{height:8mm;flex:none;display:flex;justify-content:space-between;align-items:center;padding:1mm 3mm;background:linear-gradient(100deg,#0b3564,#164b7e 58%,#0d3767)}
@@ -571,6 +572,7 @@ tbody td{border-bottom:.2mm solid #c5e2f8;background:#fff}
 .turno-casillero.turno-nocturno{border-color:#5146d8;background:linear-gradient(145deg,#6b5be9,#4537c2);color:#fff}
 .turno-casillero.turno-franco{border-color:#65bf8e;background:linear-gradient(145deg,#a4e5c1,#7acb9e);color:#075b3e}
 .turno-casillero.turno-especial{border-color:#8b79eb;background:linear-gradient(145deg,#f0edff,#dcd6ff);color:#4338a8}
+.turno-casillero.turno-refuerzo{border-color:#94a3b8;background:linear-gradient(145deg,#e2e8f0,#cbd5e1);color:#334155}
 .turno-casillero.turno-con-extra strong{color:#087b55}
 td.sin-turno{border-radius:1.5mm;background:linear-gradient(145deg,#a4e5c1,#7acb9e);color:#075b3e;font-size:12px;font-weight:900}
 td.total{border-left:.3mm solid #9cc9ee;background:linear-gradient(145deg,#f3faff,#e4f2fc);color:#082f63;font-size:9px;font-weight:900;white-space:nowrap;text-align:left;padding-left:1.5mm}
@@ -593,7 +595,7 @@ td.total{border-left:.3mm solid #9cc9ee;background:linear-gradient(145deg,#f3faf
 .metricas .horas{color:#0872c5}.metricas .francos{color:#16865c}.metricas .nocturnas{color:#5b50d5}
 @media screen{body{background:#e9eef5;padding:10px}.documento{box-shadow:0 12px 32px rgba(15,45,80,.2)}}
 @media print{@page{size:A4 landscape;margin:4mm}html,body{width:289mm;height:202mm;min-width:289mm;max-width:289mm;margin:0;padding:0}.documento{width:289mm;height:202mm;min-width:289mm;max-width:289mm;margin:0;page-break-inside:avoid;break-inside:avoid}.quincena,.resumen-mensual,.titulo,.leyenda{break-inside:avoid;page-break-inside:avoid}tr{break-inside:avoid}}
-</style></head><body><main class="documento"><header class="titulo"><div class="identidad"><div class="escudo"><svg viewBox="0 0 100 110" role="img" aria-label="Escudo GSP Security Pro"><path d="M50 5 91 20v31c0 25-15 43-41 54C24 94 9 76 9 51V20L50 5Z" fill="none" stroke="#f5fbff" stroke-width="8" stroke-linejoin="round"/><path d="M50 17 80 28v23c0 19-10 33-30 42-20-9-30-23-30-42V28l30-11Z" fill="#123f70" stroke="#d8edff" stroke-width="2.5"/></svg></div><div><span class="marca">GSP SECURITY PRO</span><h1>Grilla de turnos</h1></div></div><div class="objetivo"><span class="icono-encabezado">⌖</span>${escaparHtml(objetivoActual?.nombre || 'Objetivo')}</div><div class="mes"><span class="icono-encabezado">▦</span><span>${escaparHtml(nombreMes)}<small>Primera y segunda quincena<br>1 al ${totalDiasMes} de ${escaparHtml(nombreMes)}</small></span></div></header><section class="leyenda"><div class="leyenda-item"><span class="muestra diurno">☀</span><span>Turno diurno<br>8h / 10h / 12h</span></div><div class="leyenda-item"><span class="muestra nocturno">☾</span><span>Turno nocturno<br>12h</span></div><div class="leyenda-item"><span class="muestra feriado">F</span><span>Feriado<br>Solo encabezado</span></div><div class="leyenda-item"><span class="muestra franco">O</span><span>Sin turno<br>Franco u otro</span></div><div class="horas-globales"><span class="icono-horas-globales" aria-hidden="true">◷</span><span>Horas totales · ${formatearHorasMinutos(horasGlobales)} hs</span></div></section>${paginas}<section class="resumen-mensual"><div class="titulo-resumen"><strong>▦ Total del mes</strong><span>Ambas quincenas</span></div>${resumenMensual || '<div class="tarjeta-resumen">No hay vigiladores asignados a este objetivo.</div>'}</section></main></body></html>`)
+</style></head><body><main class="documento"><header class="titulo"><div class="identidad"><div class="escudo"><svg viewBox="0 0 100 110" role="img" aria-label="Escudo GSP Security Pro"><path d="M50 5 91 20v31c0 25-15 43-41 54C24 94 9 76 9 51V20L50 5Z" fill="none" stroke="#f5fbff" stroke-width="8" stroke-linejoin="round"/><path d="M50 17 80 28v23c0 19-10 33-30 42-20-9-30-23-30-42V28l30-11Z" fill="#123f70" stroke="#d8edff" stroke-width="2.5"/></svg></div><div><span class="marca">GSP SECURITY PRO</span><h1>Grilla de turnos</h1></div></div><div class="objetivo"><span class="icono-encabezado">⌖</span>${escaparHtml(objetivoActual?.nombre || 'Objetivo')}</div><div class="mes"><span class="icono-encabezado">▦</span><span>${escaparHtml(nombreMes)}<small>Primera y segunda quincena<br>1 al ${totalDiasMes} de ${escaparHtml(nombreMes)}</small></span></div></header><section class="leyenda"><div class="leyenda-item"><span class="muestra diurno">☀</span><span>Turno diurno<br>8h / 10h / 12h</span></div><div class="leyenda-item"><span class="muestra nocturno">☾</span><span>Turno nocturno<br>12h</span></div><div class="leyenda-item"><span class="muestra feriado">F</span><span>Feriado<br>Solo encabezado</span></div><div class="leyenda-item"><span class="muestra franco">O</span><span>Sin turno<br>Franco u otro</span></div><div class="leyenda-item"><span class="muestra refuerzo">R</span><span>Refuerzo<br>Horario variable</span></div><div class="horas-globales"><span class="icono-horas-globales" aria-hidden="true">◷</span><span>Horas totales · ${formatearHorasMinutos(horasGlobales)} hs</span></div></section>${paginas}<section class="resumen-mensual"><div class="titulo-resumen"><strong>▦ Total del mes</strong><span>Ambas quincenas</span></div>${resumenMensual || '<div class="tarjeta-resumen">No hay vigiladores asignados a este objetivo.</div>'}</section></main></body></html>`)
     ventana.document.close()
     ventana.focus()
     window.setTimeout(() => ventana.print(), 250)
@@ -783,7 +785,7 @@ td.total{border-left:.3mm solid #9cc9ee;background:linear-gradient(145deg,#f3faf
                                 ? 'bg-amber-500/10 border-amber-500/70 dark:bg-amber-950/50'
                                 : turno.tipo === 'nocturno'
                                 ? 'bg-blue-500/10 border-blue-500/70 dark:bg-blue-950/50'
-                                : turno.id_tipo_turno === null && turno.tipo === 'especial' ? 'bg-slate-200/80 border-slate-400 dark:bg-slate-800/70 dark:border-slate-600' : 'bg-emerald-500/10 border-emerald-500/60 dark:bg-emerald-950/40'
+                                : turno.es_refuerzo ? 'bg-slate-200/80 border-slate-400 dark:bg-slate-800/70 dark:border-slate-600' : 'bg-emerald-500/10 border-emerald-500/60 dark:bg-emerald-950/40'
                             }`}
                           >
                             {turno?.horas_extra ? <span title={`${formatearHorasCasillero(turno)} hs total, incluye horas extra aprobadas`}>{obtenerEtiquetaTurno(turno)}</span> : obtenerEtiquetaTurno(turno)}
