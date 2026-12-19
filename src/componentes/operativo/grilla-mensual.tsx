@@ -4,6 +4,8 @@ import {
   Edit3,
   ChevronLeft,
   ChevronRight,
+  ChevronUp,
+  ChevronDown,
   Settings2,
 } from 'lucide-react'
 import { GestionTiposTurno } from '@/componentes/operativo/gestion-tipos-turno'
@@ -274,10 +276,70 @@ export const GrillaMensual: React.FC<{ objetivoInicial?: string; soloLectura?: b
   } | null>(null)
 
   const [modalTiposTurnoAbierto, setModalTiposTurnoAbierto] = useState(false)
-  // Filtrado de vigiladores
-  const vigiladoresMostrados = objetivoSeleccionado
+  const [ordenVigiladores, setOrdenVigiladores] = useState<string[]>([])
+  const [guardandoOrdenVigiladores, setGuardandoOrdenVigiladores] = useState(false)
+
+  // El orden se comparte por objetivo para que todos los administradores vean la misma grilla.
+  useEffect(() => {
+    let cancelado = false
+    const cargarOrden = async () => {
+      if (!objetivoSeleccionado || !supabase) { setOrdenVigiladores([]); return }
+      const { data, error } = await supabase
+        .from('orden_vigiladores_grilla')
+        .select('id_vigilador,posicion')
+        .eq('id_objetivo', objetivoSeleccionado)
+        .order('posicion', { ascending: true })
+      if (cancelado) return
+      if (error) {
+        console.error('No se pudo cargar el orden de vigiladores:', error)
+        setOrdenVigiladores([])
+      } else {
+        setOrdenVigiladores((data || []).map(row => row.id_vigilador))
+      }
+    }
+    void cargarOrden()
+    return () => { cancelado = true }
+  }, [objetivoSeleccionado])
+
+  const vigiladoresAsignados = objetivoSeleccionado
     ? vigiladores.filter((v) => asignaciones.some((a) => a.id_vigilador === v.id && a.id_objetivo === objetivoSeleccionado && a.activa))
     : []
+  const vigiladoresMostrados = [...vigiladoresAsignados].sort((a, b) => {
+    const posA = ordenVigiladores.indexOf(a.id)
+    const posB = ordenVigiladores.indexOf(b.id)
+    if (posA >= 0 && posB >= 0) return posA - posB
+    if (posA >= 0) return -1
+    if (posB >= 0) return 1
+    return a.apellido.localeCompare(b.apellido, 'es', { sensitivity: 'base' }) || a.nombre.localeCompare(b.nombre, 'es', { sensitivity: 'base' })
+  })
+
+  const moverVigilador = async (idVigilador: string, direccion: -1 | 1) => {
+    if (!esAdministrador || !objetivoActual?.id_empresa || !supabase || guardandoOrdenVigiladores) return
+    const ordenActual = vigiladoresMostrados.map(v => v.id)
+    const indice = ordenActual.indexOf(idVigilador)
+    const destino = indice + direccion
+    if (indice < 0 || destino < 0 || destino >= ordenActual.length) return
+    ;[ordenActual[indice], ordenActual[destino]] = [ordenActual[destino], ordenActual[indice]]
+    setGuardandoOrdenVigiladores(true)
+    setErrorGuardado('')
+    const filas = ordenActual.map((id_vigilador, posicion) => ({
+      id_objetivo: objetivoSeleccionado,
+      id_empresa: objetivoActual.id_empresa,
+      id_vigilador,
+      posicion,
+      actualizado_en: new Date().toISOString(),
+    }))
+    const { error } = await supabase
+      .from('orden_vigiladores_grilla')
+      .upsert(filas, { onConflict: 'id_objetivo,id_vigilador' })
+    if (error) {
+      console.error('No se pudo guardar el orden de vigiladores:', error)
+      setErrorGuardado('No se pudo guardar el nuevo orden. Revisá tu conexión e intentá nuevamente.')
+    } else {
+      setOrdenVigiladores(ordenActual)
+    }
+    setGuardandoOrdenVigiladores(false)
+  }
   const abrirEditarCelda = (idVig: string, nombreVig: string, dia: number) => {
     const diaStr = dia < 10 ? `0${dia}` : `${dia}`
     const fecha = `${mesSeleccionado}-${diaStr}`
@@ -741,15 +803,29 @@ td.total{border-left:.3mm solid #9cc9ee;background:linear-gradient(145deg,#f3faf
                 return (
                   <tr
                     key={vig.id}
-                    className="hover:bg-blue-50/40 dark:hover:bg-blue-950/20 transition-colors"
+                    className="group hover:bg-blue-50/40 dark:hover:bg-blue-950/20 transition-colors"
                   >
                     {/* Columna Vigilador Sticky */}
                     <td className="p-2 sm:p-2.5 sticky left-0 z-10 bg-white dark:bg-[#0C121E] border-r border-slate-200 dark:border-slate-800 shadow-xs">
-                      <div className="font-bold text-slate-900 dark:text-white leading-tight truncate">
-                        {vig.apellido}, {vig.nombre.charAt(0)}.
-                      </div>
-                      <div className="text-[10px] text-blue-600 dark:text-blue-400 font-semibold truncate max-w-[105px]">
-                        {formatearHorasMinutos(totales.horasTotales)}h mes
+                      <div className="flex items-center gap-1.5">
+                        <div className="min-w-0 flex-1">
+                          <div className="font-bold text-slate-900 dark:text-white leading-tight truncate">
+                            {vig.apellido}, {vig.nombre.charAt(0)}.
+                          </div>
+                          <div className="text-[10px] text-blue-600 dark:text-blue-400 font-semibold truncate max-w-[105px]">
+                            {formatearHorasMinutos(totales.horasTotales)}h mes
+                          </div>
+                        </div>
+                        {esAdministrador && (
+                          <div className="flex shrink-0 flex-col gap-0.5 opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100 [@media(hover:none)]:opacity-100">
+                            <button type="button" disabled={guardandoOrdenVigiladores || vigiladoresMostrados[0]?.id === vig.id} onClick={(evento) => { evento.stopPropagation(); void moverVigilador(vig.id, -1) }} aria-label={`Subir a ${vig.nombre} ${vig.apellido}`} title="Subir vigilador" className="rounded p-0.5 text-slate-500 hover:bg-slate-200 hover:text-slate-900 disabled:opacity-25 dark:text-slate-400 dark:hover:bg-slate-700 dark:hover:text-white">
+                              <ChevronUp className="h-4 w-4" />
+                            </button>
+                            <button type="button" disabled={guardandoOrdenVigiladores || vigiladoresMostrados[vigiladoresMostrados.length - 1]?.id === vig.id} onClick={(evento) => { evento.stopPropagation(); void moverVigilador(vig.id, 1) }} aria-label={`Bajar a ${vig.nombre} ${vig.apellido}`} title="Bajar vigilador" className="rounded p-0.5 text-slate-500 hover:bg-slate-200 hover:text-slate-900 disabled:opacity-25 dark:text-slate-400 dark:hover:bg-slate-700 dark:hover:text-white">
+                              <ChevronDown className="h-4 w-4" />
+                            </button>
+                          </div>
+                        )}
                       </div>
                     </td>
 
