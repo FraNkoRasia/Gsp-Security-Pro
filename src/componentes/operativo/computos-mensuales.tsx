@@ -50,6 +50,8 @@ export const ComputosMensuales: React.FC = () => {
   }, [calendarioAbierto])
   const [anioCalendario, setAnioCalendario] = useState(() => Number(fechaLocal(new Date()).slice(0, 4)))
   const [vigiladorSeleccionadoId, setVigiladorSeleccionadoId] = useState('')
+  const [grillaCreada, setGrillaCreada] = useState(false)
+  const [verificandoGrilla, setVerificandoGrilla] = useState(false)
 
   const objetivosEmpresa = useMemo(
     () => objetivos.filter(o => o.id_empresa === usuario?.id_empresa && o.activo).sort((a,b) => a.nombre.localeCompare(b.nombre)),
@@ -207,6 +209,32 @@ export const ComputosMensuales: React.FC = () => {
     }).sort((a,b) => a.nombre.localeCompare(b.nombre))
   }, [objetivoId, mes, vigiladores, asignaciones, turnos, feriados])
   
+  // La calculadora administrativa solo muestra liquidaciones de períodos cuya grilla fue creada y guardada.
+  useEffect(() => {
+    let cancelado = false
+    const verificar = async () => {
+      setGrillaCreada(false)
+      if (!supabase || !objetivoId || !usuario?.id_empresa) { setVerificandoGrilla(false); return }
+      setVerificandoGrilla(true)
+      const { data, error: errorConsulta } = await supabase
+        .from('grillas_mensuales')
+        .select('mes')
+        .eq('id_objetivo', objetivoId)
+        .eq('mes', `${mes}-01`)
+        .maybeSingle()
+      if (cancelado) return
+      if (errorConsulta) {
+        console.error('No se pudo verificar la grilla del período para la calculadora:', errorConsulta)
+        setGrillaCreada(false)
+      } else {
+        setGrillaCreada(Boolean(data))
+      }
+      setVerificandoGrilla(false)
+    }
+    void verificar()
+    return () => { cancelado = true }
+  }, [objetivoId, mes, usuario?.id_empresa])
+
   useEffect(() => {
     if (!filas.length) {
       setVigiladorSeleccionadoId('')
@@ -342,7 +370,7 @@ export const ComputosMensuales: React.FC = () => {
           <div className="flex items-center gap-3"><div className="flex h-10 w-10 items-center justify-center rounded-xl bg-emerald-500/10 text-emerald-500"><Calculator className="h-5 w-5"/></div><div><h3 className="font-black text-slate-900 dark:text-white">Calculadora de sueldo por vigilador</h3><p className="text-xs text-slate-500 dark:text-slate-400">Consultá la estimación individual usando los turnos del período seleccionado.</p></div></div>
           <label className="w-full space-y-1 text-xs font-bold text-slate-500 dark:text-slate-400 sm:max-w-xs"><span>Seleccionar vigilador</span><select value={vigiladorSeleccionadoId} onChange={e=>setVigiladorSeleccionadoId(e.target.value)} disabled={!filas.length} className="h-11 w-full rounded-xl border border-slate-300 bg-white px-3 text-sm font-semibold text-slate-900 outline-none focus:border-blue-500 dark:border-slate-700 dark:bg-slate-900 dark:text-white">{filas.map(f=><option key={f.id} value={f.id}>{f.nombre}</option>)}</select></label>
         </div>
-        {vigiladorSeleccionadoId ? <CalculadoraSueldo vigiladorId={vigiladorSeleccionadoId} mesInicial={mes} mostrarEncabezadoVigilador={false}/> : <p className="rounded-xl bg-slate-50 p-4 text-sm text-slate-500 dark:bg-slate-900/60">No hay vigiladores asignados a este objetivo y período.</p>}
+        {verificandoGrilla ? <p className="rounded-xl bg-slate-50 p-4 text-sm text-slate-500 dark:bg-slate-900/60">Verificando la grilla del período...</p> : !grillaCreada ? <p className="rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-800 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-200">La calculadora estará disponible cuando el administrador haya creado y guardado la grilla de este mes.</p> : vigiladorSeleccionadoId ? <CalculadoraSueldo vigiladorId={vigiladorSeleccionadoId} mesInicial={mes} mostrarEncabezadoVigilador={false}/> : <p className="rounded-xl bg-slate-50 p-4 text-sm text-slate-500 dark:bg-slate-900/60">La grilla está creada, pero todavía no hay turnos de vigiladores para calcular.</p>}
       </section>
     </div>
   )
