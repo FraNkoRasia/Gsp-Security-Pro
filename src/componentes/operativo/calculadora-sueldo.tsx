@@ -45,6 +45,7 @@ export const CalculadoraSueldo: React.FC<CalculadoraSueldoProps> = ({ vigiladorI
   const { usuario } = useAutenticacion()
   const ahora = new Date()
   const idVigilador = vigiladorId || usuario?.id
+  const esAdministrador = usuario?.rol === 'administrador' || usuario?.rol === 'super_administrador'
   const [mes, setMes] = useState(() => mesInicial || fechaLocal(new Date()))
   useEffect(() => { if (mesInicial) setMes(mesInicial) }, [mesInicial])
   const [config, setConfig] = useState<ConfiguracionSalarial | null>(null)
@@ -80,6 +81,7 @@ export const CalculadoraSueldo: React.FC<CalculadoraSueldoProps> = ({ vigiladorI
   const aniosAntiguedad = useMemo(() => calcularAniosAntiguedad(fechaIngreso, mes), [fechaIngreso, mes])
   const porcentajeAntiguedad = useMemo(() => porcentajePorAntiguedad(aniosAntiguedad), [aniosAntiguedad])
   const [configuracionDisponible, setConfiguracionDisponible] = useState(false)
+  const [configuracionEsPlantilla, setConfiguracionEsPlantilla] = useState(false)
   const [cargandoConfiguracion, setCargandoConfiguracion] = useState(true)
 
   // La configuración salarial es compartida por empresa y período.
@@ -89,6 +91,7 @@ export const CalculadoraSueldo: React.FC<CalculadoraSueldoProps> = ({ vigiladorI
     const cargarConfiguracion = async () => {
       setCargandoConfiguracion(true)
       setConfiguracionDisponible(false)
+      setConfiguracionEsPlantilla(false)
       setConfig(null)
       if (!usuario?.id_empresa || !supabase) { setCargandoConfiguracion(false); return }
       try {
@@ -103,7 +106,14 @@ export const CalculadoraSueldo: React.FC<CalculadoraSueldoProps> = ({ vigiladorI
             typeof valoresGuardados[campo] === 'number' && Number.isFinite(valoresGuardados[campo])
           )
 
-          if (!configuracionCompleta) return
+          if (!configuracionCompleta) {
+            if (esAdministrador) {
+              setConfig(CONFIG_INICIAL)
+              setConfiguracionDisponible(true)
+              setConfiguracionEsPlantilla(true)
+            }
+            return
+          }
 
           const valores = { ...valoresGuardados } as ConfiguracionSalarial
           // Compatibilidad: la versión anterior guardaba 20% del valor hora;
@@ -111,6 +121,12 @@ export const CalculadoraSueldo: React.FC<CalculadoraSueldoProps> = ({ vigiladorI
           if (valores.porcentajeNocturno === 20) valores.porcentajeNocturno = 0.1
           setConfig(valores)
           setConfiguracionDisponible(true)
+        } else if (esAdministrador) {
+          // El administrador puede revisar el cálculo aunque aún no haya guardado
+          // parámetros para este período; se identifica explícitamente como plantilla.
+          setConfig(CONFIG_INICIAL)
+          setConfiguracionDisponible(true)
+          setConfiguracionEsPlantilla(true)
         }
       } catch (error) {
         console.error('No se pudieron cargar los valores salariales:', error)
@@ -119,7 +135,7 @@ export const CalculadoraSueldo: React.FC<CalculadoraSueldoProps> = ({ vigiladorI
     }
     void cargarConfiguracion()
     return () => { cancelado = true }
-  }, [mes, usuario?.id_empresa])
+  }, [mes, usuario?.id_empresa, esAdministrador])
 
   const mesesDisponibles = useMemo(() => {
     const lista = new Set(turnos.filter(t => t.id_vigilador === idVigilador).map(t => t.fecha.slice(0, 7)))
@@ -301,6 +317,7 @@ export const CalculadoraSueldo: React.FC<CalculadoraSueldoProps> = ({ vigiladorI
           <p className="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Neto estimado a cobrar · {nombreMes}</p>
           <p className="text-3xl font-black tabular-nums text-emerald-600 dark:text-emerald-400">{liquidacion ? formatoPesos(liquidacion.neto) : '—'}</p>
           <p className="text-xs text-slate-500 dark:text-slate-400">Estimación orientativa, sujeta al convenio y a la liquidación de la empresa.</p>
+          {configuracionEsPlantilla && <p className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-xs text-amber-800 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-200">Este período todavía no tiene valores salariales guardados. La estimación usa los valores de plantilla; revisalos en Valores salariales y parámetros antes de tomarla como definitiva.</p>}
         </TarjetaContenido>
       </Tarjeta>
 
