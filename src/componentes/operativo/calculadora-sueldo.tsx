@@ -220,7 +220,6 @@ export const CalculadoraSueldo: React.FC<CalculadoraSueldoProps> = ({ vigiladorI
         const esFeriado = Object.prototype.hasOwnProperty.call(feriados, fechaDelMinuto)
         const minutoEnMesSeleccionado = fechaLocal(fecha) === mes
         const turnoComienzaEnMes = turno.fecha.startsWith(mes)
-        const minutoDeMesSiguiente = !minutoEnMesSeleccionado && turnoComienzaEnMes
         const minutoDeMesAnteriorEnDiaUno = minutoEnMesSeleccionado && !turnoComienzaEnMes && fecha.getDate() === 1
         // Las horas trabajadas, nocturnas y extras permanecen en el mes de inicio.
         // Del mes anterior solo se incorpora la clasificación de feriado del día 1.
@@ -238,7 +237,7 @@ export const CalculadoraSueldo: React.FC<CalculadoraSueldoProps> = ({ vigiladorI
           }
         }
         const feriadoImputableEnEsteMes = esFeriado && (
-          minutoEnMesSeleccionado || (minutoDeMesSiguiente && fecha.getDate() === 1)
+          minutoEnMesSeleccionado
         )
         if (feriadoImputableEnEsteMes && esNocturna) total.feriadoNocturno += 1 / 60
         if (feriadoImputableEnEsteMes && !esNocturna) total.feriadoDiurno += 1 / 60
