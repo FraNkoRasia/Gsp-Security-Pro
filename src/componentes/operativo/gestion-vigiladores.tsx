@@ -800,7 +800,7 @@ export const GestionVigiladores: React.FC<{ idEmpresaSeleccionada?: string; idOb
               Cancelar
             </Boton>
             <Boton type="submit" variante="primario" className="relative" disabled={cargandoEdicion || guardandoVigilador}>
-              <span className={guardandoVigilador || cargandoEdicion ? 'invisible' : 'visible'}>{vigiladorEditando ? 'Guardar Cambios' : 'Dar de Alta'}</span>{(guardandoVigilador || cargandoEdicion) && <Loader2 className="pointer-events-none absolute inset-0 m-auto h-5 w-5 animate-spin" aria-hidden="true" />}
+              <span>{cargandoEdicion ? 'Cargando ficha...' : guardandoVigilador ? 'Guardando...' : vigiladorEditando ? 'Guardar Cambios' : 'Dar de Alta'}</span>{(guardandoVigilador || cargandoEdicion) && <Loader2 className="pointer-events-none absolute inset-0 m-auto h-5 w-5 animate-spin" aria-hidden="true" />}
             </Boton>
           </div>
         </form>
