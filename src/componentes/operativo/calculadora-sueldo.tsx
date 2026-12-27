@@ -42,11 +42,13 @@ const fechaClave = (fecha: Date) =>
 type CalculadoraSueldoProps = { vigiladorId?: string; mesInicial?: string; mostrarEncabezadoVigilador?: boolean }
 
 export const CalculadoraSueldo: React.FC<CalculadoraSueldoProps> = ({ vigiladorId, mesInicial, mostrarEncabezadoVigilador = true }) => {
-  const { turnos } = useOperativo()
+  const { turnos, vigiladores } = useOperativo()
   const { usuario } = useAutenticacion()
   const ahora = new Date()
   const idVigilador = vigiladorId || usuario?.id
   const esAdministrador = usuario?.rol === 'administrador' || usuario?.rol === 'super_administrador'
+  const vigiladorLiquidacion = vigiladores.find(v => v.id === idVigilador || v.id_usuario === idVigilador)
+  const nombreVigilador = vigiladorLiquidacion ? `${vigiladorLiquidacion.nombre} ${vigiladorLiquidacion.apellido}`.trim() : (idVigilador === usuario?.id ? `${usuario.nombre} ${usuario.apellido}`.trim() : 'Vigilador')
   const [mes, setMes] = useState(() => mesInicial || fechaLocal(new Date()))
   useEffect(() => { if (mesInicial) setMes(mesInicial) }, [mesInicial])
   const [config, setConfig] = useState<ConfiguracionSalarial | null>(null)
@@ -349,6 +351,10 @@ export const CalculadoraSueldo: React.FC<CalculadoraSueldoProps> = ({ vigiladorI
       <Tarjeta>
         <TarjetaContenido className="space-y-3 p-4 sm:p-5">
           <h3 className="font-bold text-slate-900 dark:text-white">Detalle de la liquidación</h3>
+          <div className="grid grid-cols-1 gap-2 rounded-xl border border-blue-200 bg-blue-50/70 p-3 dark:border-blue-900/60 dark:bg-blue-950/20 sm:grid-cols-2">
+            <div><p className="text-[11px] font-bold uppercase tracking-wide text-slate-500 dark:text-slate-400">Nombre</p><p className="mt-0.5 text-sm font-bold text-slate-900 dark:text-white">{nombreVigilador}</p></div>
+            <div><p className="text-[11px] font-bold uppercase tracking-wide text-slate-500 dark:text-slate-400">Categoría</p><p className="mt-0.5 text-sm font-bold text-slate-900 dark:text-white">{categoriaVigilador || 'Sin categoría asignada'}</p></div>
+          </div>
           {[
             ['Sueldo básico', config.basico],
             [`Antigüedad (${aniosAntiguedad} ${aniosAntiguedad === 1 ? 'año' : 'años'})`, liquidacion.antiguedad],
