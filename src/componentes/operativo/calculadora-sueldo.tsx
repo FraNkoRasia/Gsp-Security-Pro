@@ -132,11 +132,16 @@ export const CalculadoraSueldo: React.FC<CalculadoraSueldoProps> = ({ vigiladorI
 
   // Se toman todos los turnos configurados en la grilla del mes,
   // incluidos los futuros, para estimar el sueldo mensual completo.
-  const turnosMes = useMemo(() => eliminarTurnosDuplicados(turnos.filter(t =>
-    t.id_vigilador === idVigilador && t.fecha.startsWith(mes) &&
-    t.tipo !== 'franco' && t.estado !== 'reemplazado' && t.estado !== 'ausente' &&
-    t.horas_totales > 0
-  )), [turnos, idVigilador, mes])
+  const turnosMes = useMemo(() => {
+    const inicioMes = new Date(`${mes}-01T00:00:00`)
+    return eliminarTurnosDuplicados(turnos.filter(t => {
+      if (t.id_vigilador !== idVigilador || t.tipo === 'franco' || t.estado === 'reemplazado' || t.estado === 'ausente' || t.horas_totales <= 0) return false
+      if (t.fecha.startsWith(mes)) return true
+      // Incluye el turno anterior solo como candidato para las horas feriadas del día 1.
+      const { inicio, fin } = obtenerIntervaloTurno(t)
+      return inicio < inicioMes && fin > inicioMes
+    }))
+  }, [turnos, idVigilador, mes])
 
   // Lee las fechas activas compartidas por objetivo y mes desde Supabase.
   // No reconstruye feriados con el calendario del dispositivo: utiliza la
@@ -213,6 +218,14 @@ export const CalculadoraSueldo: React.FC<CalculadoraSueldoProps> = ({ vigiladorI
         const esNocturna = fecha.getHours() >= 21 || fecha.getHours() < 6
         const fechaDelMinuto = fechaClave(fecha)
         const esFeriado = Object.prototype.hasOwnProperty.call(feriados, fechaDelMinuto)
+        const minutoEnMesSeleccionado = fechaLocal(fecha) === mes
+        const turnoComienzaEnMes = turno.fecha.startsWith(mes)
+        const minutoDeMesSiguiente = !minutoEnMesSeleccionado && turnoComienzaEnMes
+        const minutoDeMesAnteriorEnDiaUno = minutoEnMesSeleccionado && !turnoComienzaEnMes && fecha.getDate() === 1
+        // Los minutos feriados del día 1 se imputan al mes al que pertenece esa fecha.
+        // Si el día 1 no es feriado, se mantiene el criterio actual: turno completo en mes de inicio.
+        if (minutoDeMesSiguiente && fecha.getDate() === 1 && esFeriado) continue
+        if (!turnoComienzaEnMes && !(minutoDeMesAnteriorEnDiaUno && esFeriado)) continue
         const esExtra = minutosAcumulados >= HORAS_BASE_MENSUAL * 60
         minutosAcumulados++
         total.totales += 1 / 60
