@@ -169,15 +169,19 @@ export const ComputosMensuales: React.FC = () => {
           const minutoPerteneceAlMes = mesDelMinuto === mes
           const minutoDeMesSiguiente = !minutoPerteneceAlMes && turnoComienzaEnMes
           const minutoDeMesAnteriorEnDiaUno = minutoPerteneceAlMes && !turnoComienzaEnMes && fecha.getDate() === 1
-          // Excepción: el tramo feriado del día 1 se liquida en el mes real del feriado.
-          // Si el día 1 no está marcado como feriado, se conserva el turno completo en su mes de inicio.
-          if (minutoDeMesSiguiente && fecha.getDate() === 1 && esFeriado) continue
-          if (!turnoComienzaEnMes && !(minutoDeMesAnteriorEnDiaUno && esFeriado)) continue
+          // El turno completo conserva sus horas y nocturnas en el mes de inicio.
+          // Solo la clasificación de feriado del día 1 se imputa al mes calendario real.
+          if (!turnoComienzaEnMes && !minutoDeMesAnteriorEnDiaUno) continue
           const esNocturna = fecha.getHours() >= 21 || fecha.getHours() < 6
-          horas++
-          if (esNocturna) nocturnas++
-          if (esFeriado && esNocturna) feriadoNocturno++
-          if (esFeriado && !esNocturna) feriadoDiurno++
+          if (turnoComienzaEnMes) {
+            horas++
+            if (esNocturna) nocturnas++
+          }
+          const feriadoImputableEnEsteMes = esFeriado && (
+            minutoPerteneceAlMes || (minutoDeMesSiguiente && fecha.getDate() === 1)
+          )
+          if (feriadoImputableEnEsteMes && esNocturna) feriadoNocturno++
+          if (feriadoImputableEnEsteMes && !esNocturna) feriadoDiurno++
         }
       }
       // El límite de 200 hs es mensual por vigilador, aunque trabaje en varios objetivos.
