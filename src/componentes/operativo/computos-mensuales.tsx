@@ -167,7 +167,6 @@ export const ComputosMensuales: React.FC = () => {
           const esFeriado = feriados.includes(claveFecha(fecha))
           const turnoComienzaEnMes = turno.fecha.startsWith(mes)
           const minutoPerteneceAlMes = mesDelMinuto === mes
-          const minutoDeMesSiguiente = !minutoPerteneceAlMes && turnoComienzaEnMes
           const minutoDeMesAnteriorEnDiaUno = minutoPerteneceAlMes && !turnoComienzaEnMes && fecha.getDate() === 1
           // El turno completo conserva sus horas y nocturnas en el mes de inicio.
           // Solo la clasificación de feriado del día 1 se imputa al mes calendario real.
@@ -178,7 +177,7 @@ export const ComputosMensuales: React.FC = () => {
             if (esNocturna) nocturnas++
           }
           const feriadoImputableEnEsteMes = esFeriado && (
-            minutoPerteneceAlMes || (minutoDeMesSiguiente && fecha.getDate() === 1)
+            minutoPerteneceAlMes
           )
           if (feriadoImputableEnEsteMes && esNocturna) feriadoNocturno++
           if (feriadoImputableEnEsteMes && !esNocturna) feriadoDiurno++
