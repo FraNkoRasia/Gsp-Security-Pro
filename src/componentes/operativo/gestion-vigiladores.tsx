@@ -1,5 +1,5 @@
 import React, { useState } from 'react'
-import { UserPlus, ArrowRightLeft, History, Edit2, Phone, Mail, MapPin, UserCheck, UserX, Info, KeyRound, Search, ChevronDown, ChevronUp, X } from 'lucide-react'
+import { UserPlus, ArrowRightLeft, History, Edit2, Phone, Mail, MapPin, UserCheck, UserX, Info, KeyRound, Search, ChevronDown, ChevronUp, X, Loader2 } from 'lucide-react'
 import { Tarjeta, TarjetaContenido } from '@/componentes/ui/tarjeta'
 import { Boton } from '@/componentes/ui/boton'
 import { Insignia } from '@/componentes/ui/insignia'
@@ -41,6 +41,8 @@ export const GestionVigiladores: React.FC<{ idEmpresaSeleccionada?: string; idOb
   const { usuario } = useAutenticacion()
 
   const [modalNuevoAbierto, setModalNuevoAbierto] = useState(false)
+  const [cargandoEdicion, setCargandoEdicion] = useState(false)
+  const [idVigiladorCargandoEdicion, setIdVigiladorCargandoEdicion] = useState<string | null>(null)
   const [modalFichaAbierto, setModalFichaAbierto] = useState(false)
   const [modalHistorialAbierto, setModalHistorialAbierto] = useState(false)
   const [modalHistorialOperativoAbierto, setModalHistorialOperativoAbierto] = useState(false)
@@ -105,6 +107,9 @@ export const GestionVigiladores: React.FC<{ idEmpresaSeleccionada?: string; idOb
   }
 
   const abrirEditar = async (vig: Usuario) => {
+    setCargandoEdicion(true)
+    setIdVigiladorCargandoEdicion(vig.id)
+    setModalNuevoAbierto(true)
     setVigiladorEditando(vig)
     setNombre(vig.nombre)
     setApellido(vig.apellido)
@@ -123,7 +128,7 @@ export const GestionVigiladores: React.FC<{ idEmpresaSeleccionada?: string; idOb
     setError(null)
     if (!supabase) {
       setError('Supabase no está configurado; no se pudo cargar la ficha del vigilador.')
-      setModalNuevoAbierto(true)
+      setCargandoEdicion(false)
       return
     }
     if (vig.id_usuario) {
@@ -137,7 +142,7 @@ export const GestionVigiladores: React.FC<{ idEmpresaSeleccionada?: string; idOb
           try { detalle = ((await contexto.clone().json()) as { error?: string }).error } catch { /* respuesta sin JSON */ }
         }
         setError(detalle || 'No se pudo recuperar el correo actual de la cuenta. No lo cambies si no querés modificarlo.')
-        setModalNuevoAbierto(true)
+        setCargandoEdicion(false)
         return
       }
       if (typeof correoCuenta?.email === 'string') setEmail(correoCuenta.email)
@@ -148,7 +153,7 @@ export const GestionVigiladores: React.FC<{ idEmpresaSeleccionada?: string; idOb
       : await consultaVigilador.eq('id', vig.id).maybeSingle()
     if (errorRegistro || !registro) {
       setError('No se pudo cargar el registro del vigilador: ' + (errorRegistro?.message || 'registro no encontrado'))
-      setModalNuevoAbierto(true)
+      setCargandoEdicion(false)
       return
     }
     const { data: ficha, error: errorFicha } = await supabase.from('fichas_vigiladores')
@@ -156,7 +161,7 @@ export const GestionVigiladores: React.FC<{ idEmpresaSeleccionada?: string; idOb
       .eq('id_vigilador', registro.id).maybeSingle()
     if (errorFicha) {
       setError('No se pudo cargar la ficha: ' + errorFicha.message)
-      setModalNuevoAbierto(true)
+      setCargandoEdicion(false)
       return
     }
     // Los registros antiguos pueden no tener ficha: se permite completarla al editar.
@@ -172,7 +177,7 @@ export const GestionVigiladores: React.FC<{ idEmpresaSeleccionada?: string; idOb
       setFechaFinContrato(ficha.fecha_fin_contrato || '')
       setNotasAdministrativas(ficha.notas_administrativas || '')
     }
-    setModalNuevoAbierto(true)
+    setCargandoEdicion(false)
   }
 
   const abrirHistorial = (vig: Usuario) => {
@@ -465,7 +470,7 @@ export const GestionVigiladores: React.FC<{ idEmpresaSeleccionada?: string; idOb
                       className="p-1.5 rounded-lg text-slate-400 hover:text-blue-600 dark:hover:text-blue-400 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
                       title="Editar vigilador"
                     >
-                      <Edit2 className="w-4 h-4" />
+                      {idVigiladorCargandoEdicion === vig.id && cargandoEdicion ? <Loader2 className="w-4 h-4 animate-spin" /> : <Edit2 className="w-4 h-4" />}
                     </button>
                     <button
                       type="button"
@@ -788,8 +793,8 @@ export const GestionVigiladores: React.FC<{ idEmpresaSeleccionada?: string; idOb
             <Boton type="button" variante="secundario" onClick={() => setModalNuevoAbierto(false)}>
               Cancelar
             </Boton>
-            <Boton type="submit" variante="primario">
-              {vigiladorEditando ? 'Guardar Cambios' : 'Dar de Alta'}
+            <Boton type="submit" variante="primario" disabled={cargandoEdicion}>
+              {cargandoEdicion ? 'Cargando ficha...' : vigiladorEditando ? 'Guardar Cambios' : 'Dar de Alta'}
             </Boton>
           </div>
         </form>
