@@ -81,7 +81,6 @@ export const CalculadoraSueldo: React.FC<CalculadoraSueldoProps> = ({ vigiladorI
   const aniosAntiguedad = useMemo(() => calcularAniosAntiguedad(fechaIngreso, mes), [fechaIngreso, mes])
   const porcentajeAntiguedad = useMemo(() => porcentajePorAntiguedad(aniosAntiguedad), [aniosAntiguedad])
   const [configuracionDisponible, setConfiguracionDisponible] = useState(false)
-  const [configuracionEsPlantilla, setConfiguracionEsPlantilla] = useState(false)
   const [cargandoConfiguracion, setCargandoConfiguracion] = useState(true)
 
   // La configuración salarial es compartida por empresa y período.
@@ -91,7 +90,6 @@ export const CalculadoraSueldo: React.FC<CalculadoraSueldoProps> = ({ vigiladorI
     const cargarConfiguracion = async () => {
       setCargandoConfiguracion(true)
       setConfiguracionDisponible(false)
-      setConfiguracionEsPlantilla(false)
       setConfig(null)
       if (!usuario?.id_empresa || !supabase) { setCargandoConfiguracion(false); return }
       try {
@@ -100,20 +98,15 @@ export const CalculadoraSueldo: React.FC<CalculadoraSueldoProps> = ({ vigiladorI
         if (error) throw error
         if (cancelado) return
         if (data?.valores) {
-          const valoresGuardados = data.valores as Partial<ConfiguracionSalarial>
+          const valoresGuardados = data.valores as Partial<ConfiguracionSalarial> & { _confirmado?: boolean }
           const camposRequeridos = Object.keys(CONFIG_INICIAL) as (keyof ConfiguracionSalarial)[]
           const configuracionCompleta = camposRequeridos.every(campo =>
             typeof valoresGuardados[campo] === 'number' && Number.isFinite(valoresGuardados[campo])
           )
-
-          if (!configuracionCompleta) {
-            if (esAdministrador) {
-              setConfig(CONFIG_INICIAL)
-              setConfiguracionDisponible(true)
-              setConfiguracionEsPlantilla(true)
-            }
-            return
-          }
+          // Compatibilidad: los registros anteriores a la confirmación explícita
+          // se consideran históricos confirmados; los borradores nuevos no se publican.
+          const confirmado = valoresGuardados._confirmado !== false
+          if (!configuracionCompleta || !confirmado) return
 
           const valores = { ...valoresGuardados } as ConfiguracionSalarial
           // Compatibilidad: la versión anterior guardaba 20% del valor hora;
@@ -121,12 +114,6 @@ export const CalculadoraSueldo: React.FC<CalculadoraSueldoProps> = ({ vigiladorI
           if (valores.porcentajeNocturno === 20) valores.porcentajeNocturno = 0.1
           setConfig(valores)
           setConfiguracionDisponible(true)
-        } else if (esAdministrador) {
-          // El administrador puede revisar el cálculo aunque aún no haya guardado
-          // parámetros para este período; se identifica explícitamente como plantilla.
-          setConfig(CONFIG_INICIAL)
-          setConfiguracionDisponible(true)
-          setConfiguracionEsPlantilla(true)
         }
       } catch (error) {
         console.error('No se pudieron cargar los valores salariales:', error)
@@ -317,11 +304,10 @@ export const CalculadoraSueldo: React.FC<CalculadoraSueldoProps> = ({ vigiladorI
           <p className="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Neto estimado a cobrar · {nombreMes}</p>
           <p className="text-3xl font-black tabular-nums text-emerald-600 dark:text-emerald-400">{liquidacion ? formatoPesos(liquidacion.neto) : '—'}</p>
           <p className="text-xs text-slate-500 dark:text-slate-400">Estimación orientativa, sujeta al convenio y a la liquidación de la empresa.</p>
-          {configuracionEsPlantilla && <p className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-xs text-amber-800 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-200">Este período todavía no tiene valores salariales guardados. La estimación usa los valores de plantilla; revisalos en Valores salariales y parámetros antes de tomarla como definitiva.</p>}
         </TarjetaContenido>
       </Tarjeta>
 
-      {cargandoConfiguracion ? <p className="text-sm text-slate-500">Cargando valores salariales del período...</p> : !configuracionDisponible || !config || !liquidacion ? <div className="rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-800 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-200">El administrador todavía no configuró los valores salariales de este mes. La estimación estará disponible cuando los cargue.</div> : <>
+      {cargandoConfiguracion ? <p className="text-sm text-slate-500">Cargando valores salariales del período...</p> : !configuracionDisponible || !config || !liquidacion ? <div className="rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-800 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-200">Los valores salariales de este período todavía no fueron confirmados por el administrador. La estimación estará disponible cuando se revisen y publiquen los importes correspondientes.</div> : <>
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
         {[
           { label: 'Jornadas', value: String(turnosMes.length), icon: <CalendarDays className="h-4 w-4" /> },
