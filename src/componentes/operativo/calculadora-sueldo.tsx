@@ -222,25 +222,26 @@ export const CalculadoraSueldo: React.FC<CalculadoraSueldoProps> = ({ vigiladorI
         const turnoComienzaEnMes = turno.fecha.startsWith(mes)
         const minutoDeMesSiguiente = !minutoEnMesSeleccionado && turnoComienzaEnMes
         const minutoDeMesAnteriorEnDiaUno = minutoEnMesSeleccionado && !turnoComienzaEnMes && fecha.getDate() === 1
-        // Los minutos feriados del día 1 se imputan al mes al que pertenece esa fecha.
-        // Si el día 1 no es feriado, se mantiene el criterio actual: turno completo en mes de inicio.
-        if (minutoDeMesSiguiente && fecha.getDate() === 1 && esFeriado) continue
-        if (!turnoComienzaEnMes && !(minutoDeMesAnteriorEnDiaUno && esFeriado)) continue
-        // El tope de 200 hs conserva el criterio vigente: solo acumula minutos
-        // de turnos iniciados en el mes seleccionado. El tramo entrante del día 1
-        // se liquida como feriado, pero no altera el cálculo histórico de extras.
+        // Las horas trabajadas, nocturnas y extras permanecen en el mes de inicio.
+        // Del mes anterior solo se incorpora la clasificación de feriado del día 1.
+        if (!turnoComienzaEnMes && !minutoDeMesAnteriorEnDiaUno) continue
         const esExtra = turnoComienzaEnMes && minutosAcumulados >= HORAS_BASE_MENSUAL * 60
-        if (turnoComienzaEnMes) minutosAcumulados++
-        total.totales += 1 / 60
-        if (esNocturna) {
-          total.nocturnas += 1 / 60
-          if (esExtra) total.extrasNocturnas += 1 / 60
-          if (esFeriado) total.feriadoNocturno += 1 / 60
-        } else {
-          total.diurnas += 1 / 60
-          if (esExtra) total.extrasDiurnas += 1 / 60
-          if (esFeriado) total.feriadoDiurno += 1 / 60
+        if (turnoComienzaEnMes) {
+          minutosAcumulados++
+          total.totales += 1 / 60
+          if (esNocturna) {
+            total.nocturnas += 1 / 60
+            if (esExtra) total.extrasNocturnas += 1 / 60
+          } else {
+            total.diurnas += 1 / 60
+            if (esExtra) total.extrasDiurnas += 1 / 60
+          }
         }
+        const feriadoImputableEnEsteMes = esFeriado && (
+          minutoEnMesSeleccionado || (minutoDeMesSiguiente && fecha.getDate() === 1)
+        )
+        if (feriadoImputableEnEsteMes && esNocturna) total.feriadoNocturno += 1 / 60
+        if (feriadoImputableEnEsteMes && !esNocturna) total.feriadoDiurno += 1 / 60
       }
     }
     total.extras = total.extrasDiurnas + total.extrasNocturnas
