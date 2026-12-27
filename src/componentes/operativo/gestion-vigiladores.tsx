@@ -13,6 +13,7 @@ import type { Usuario } from '@/tipos'
 import { FichaVigilador } from './ficha-vigilador'
 import { supabase } from '@/servicios/supabase'
 import { turnoFinalizado } from '@/utilidades/calculo-horas-mes'
+import { CATEGORIAS_SUVICO } from '@/utilidades/categorias-suvico'
 
 const formatearDuracion = (horas: number | null | undefined) => {
   const minutosTotales = Math.max(0, Math.round(Number(horas || 0) * 60))
@@ -754,7 +755,7 @@ export const GestionVigiladores: React.FC<{ idEmpresaSeleccionada?: string; idOb
             <h4 className="mb-3 text-sm font-bold text-slate-900 dark:text-white">Datos laborales</h4>
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <div><Etiqueta requerido>Fecha de ingreso</Etiqueta><Entrada type="date" value={fechaIngreso} onChange={e => setFechaIngreso(e.target.value)} /></div>
-              <div><Etiqueta requerido>Categoría laboral</Etiqueta><Entrada value={categoria} onChange={e => setCategoria(e.target.value)} placeholder="Ej. Vigilador general" /></div>
+              <div><Etiqueta requerido>Categoría laboral</Etiqueta><select required value={categoria} onChange={e => setCategoria(e.target.value)} className="w-full min-h-[46px] rounded-xl bg-white dark:bg-[#0A0F1A] border border-slate-300 dark:border-slate-700 px-4 py-2.5 text-sm text-slate-900 dark:text-slate-100"><option value="">Seleccionar categoría SUVICO...</option>{CATEGORIAS_SUVICO.map(opcion => <option key={opcion} value={opcion}>{opcion}</option>)}{categoria && !CATEGORIAS_SUVICO.some(opcion => opcion.toLocaleLowerCase('es-AR') === categoria.toLocaleLowerCase('es-AR')) && <option value={categoria}>{categoria} (categoría actual)</option>}</select></div>
               <div><Etiqueta requerido>Tipo de contrato</Etiqueta><select value={tipoContrato} onChange={e => setTipoContrato(e.target.value)} className="w-full min-h-[46px] rounded-xl bg-white dark:bg-[#0A0F1A] border border-slate-300 dark:border-slate-700 px-4 py-2.5 text-sm text-slate-900 dark:text-slate-100"><option value="">Seleccionar...</option><option value="indeterminado">Tiempo indeterminado</option><option value="plazo_fijo">Plazo fijo</option><option value="eventual">Eventual</option><option value="otro">Otro</option></select></div>
               <div><Etiqueta>Fin de contrato</Etiqueta><Entrada type="date" value={fechaFinContrato} onChange={e => setFechaFinContrato(e.target.value)} /></div>
               <div className="sm:col-span-2"><Etiqueta>Notas administrativas</Etiqueta><textarea value={notasAdministrativas} onChange={e => setNotasAdministrativas(e.target.value)} rows={3} className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 dark:border-slate-700 dark:bg-[#0A0F1A] dark:text-slate-100" placeholder="Observaciones internas (opcional)" /></div>

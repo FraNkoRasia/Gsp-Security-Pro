@@ -6,6 +6,7 @@ import { useAutenticacion } from '@/contextos/contexto-autenticacion'
 import { supabase } from '@/servicios/supabase'
 import { CONFIG_INICIAL, type ConfiguracionSalarial } from '@/componentes/operativo/valores-salariales'
 import { eliminarTurnosDuplicados, obtenerIntervaloTurno } from '@/utilidades/calculo-horas-mes'
+import { buscarValoresCategoria, normalizarCategoriaSalarial } from '@/utilidades/categorias-suvico'
 
 const formatoPesos = (valor: number) => valor.toLocaleString('es-AR', { style: 'currency', currency: 'ARS', minimumFractionDigits: 2, maximumFractionDigits: 2 })
 const redondearImporte = (valor: number) => Math.round((valor + Number.EPSILON) * 100) / 100
@@ -50,6 +51,7 @@ export const CalculadoraSueldo: React.FC<CalculadoraSueldoProps> = ({ vigiladorI
   useEffect(() => { if (mesInicial) setMes(mesInicial) }, [mesInicial])
   const [config, setConfig] = useState<ConfiguracionSalarial | null>(null)
   const [fechaIngreso, setFechaIngreso] = useState('')
+  const [categoriaVigilador, setCategoriaVigilador] = useState('')
 
   // La fecha de ingreso pertenece a la ficha técnica (fichas_vigiladores).
   // Se resuelve tanto para la calculadora propia como para la vista del administrador.
@@ -57,6 +59,7 @@ export const CalculadoraSueldo: React.FC<CalculadoraSueldoProps> = ({ vigiladorI
     let cancelado = false
     const cargarFechaIngreso = async () => {
       setFechaIngreso('')
+      setCategoriaVigilador('')
       if (!idVigilador || !supabase) return
       try {
         let registro = await supabase.from('vigiladores').select('id').eq('id_usuario', idVigilador).maybeSingle()
@@ -66,9 +69,9 @@ export const CalculadoraSueldo: React.FC<CalculadoraSueldoProps> = ({ vigiladorI
         if (registro.error) throw registro.error
         if (!registro.data) return
         const { data, error } = await supabase.from('fichas_vigiladores')
-          .select('fecha_ingreso').eq('id_vigilador', registro.data.id).maybeSingle()
+          .select('fecha_ingreso,categoria').eq('id_vigilador', registro.data.id).maybeSingle()
         if (error) throw error
-        if (!cancelado) setFechaIngreso(data?.fecha_ingreso || '')
+        if (!cancelado) { setFechaIngreso(data?.fecha_ingreso || ''); setCategoriaVigilador(data?.categoria || '') }
       } catch (error) {
         console.error('No se pudo cargar la fecha de ingreso para calcular antigüedad:', error)
         if (!cancelado) setFechaIngreso('')
@@ -98,17 +101,20 @@ export const CalculadoraSueldo: React.FC<CalculadoraSueldoProps> = ({ vigiladorI
         if (error) throw error
         if (cancelado) return
         if (data?.valores) {
-          const valoresGuardados = data.valores as Partial<ConfiguracionSalarial> & { _confirmado?: boolean }
+          const valoresGuardados = data.valores as Partial<ConfiguracionSalarial> & { _confirmado?: boolean; categorias?: Record<string, ConfiguracionSalarial> }
+          const mapaCategorias = valoresGuardados.categorias && typeof valoresGuardados.categorias === 'object' ? valoresGuardados.categorias : undefined
+          const valoresCategoria = mapaCategorias ? buscarValoresCategoria(mapaCategorias, categoriaVigilador) : (normalizarCategoriaSalarial(categoriaVigilador) === 'vigiladores en general' ? valoresGuardados : undefined)
+          if (!valoresCategoria) return
           const camposRequeridos = Object.keys(CONFIG_INICIAL) as (keyof ConfiguracionSalarial)[]
           const configuracionCompleta = camposRequeridos.every(campo =>
-            typeof valoresGuardados[campo] === 'number' && Number.isFinite(valoresGuardados[campo])
+            typeof valoresCategoria[campo] === 'number' && Number.isFinite(valoresCategoria[campo])
           )
           // Compatibilidad: los registros anteriores a la confirmación explícita
           // se consideran históricos confirmados; los borradores nuevos no se publican.
           const confirmado = valoresGuardados._confirmado !== false
           if (!configuracionCompleta || !confirmado) return
 
-          const valores = { ...valoresGuardados } as ConfiguracionSalarial
+          const valores = { ...valoresCategoria } as ConfiguracionSalarial
           // Compatibilidad: la versión anterior guardaba 20% del valor hora;
           // con el divisor 200 equivale al 0,10% del sueldo básico por hora.
           if (valores.porcentajeNocturno === 20) valores.porcentajeNocturno = 0.1
@@ -122,7 +128,7 @@ export const CalculadoraSueldo: React.FC<CalculadoraSueldoProps> = ({ vigiladorI
     }
     void cargarConfiguracion()
     return () => { cancelado = true }
-  }, [mes, usuario?.id_empresa, esAdministrador])
+  }, [mes, usuario?.id_empresa, esAdministrador, categoriaVigilador])
 
   const mesesDisponibles = useMemo(() => {
     const lista = new Set(turnos.filter(t => t.id_vigilador === idVigilador).map(t => t.fecha.slice(0, 7)))
