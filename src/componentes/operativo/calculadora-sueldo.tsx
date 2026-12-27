@@ -104,8 +104,8 @@ export const CalculadoraSueldo: React.FC<CalculadoraSueldoProps> = ({ vigiladorI
         if (cancelado) return
         if (data?.valores) {
           const valoresGuardados = data.valores as Partial<ConfiguracionSalarial> & { _confirmado?: boolean; categorias?: Record<string, ConfiguracionSalarial> }
-          const esCategoriaGeneral = normalizarCategoriaSalarial(categoriaVigilador) === 'vigiladores en general'
-          // Los valores históricos sin desglose pertenecen exclusivamente a Vigiladores en general.
+          const esCategoriaGeneral = normalizarCategoriaSalarial(categoriaVigilador) === 'vigilador general'
+          // Los valores históricos sin desglose pertenecen exclusivamente a Vigilador General; también se reconocen los nombres anteriores equivalentes.
           // Nunca reutilizar el sueldo general para otra categoría: cada una debe tener su propia escala confirmada.
           const valoresCategoria = valoresGuardados.categorias
             ? (buscarValoresCategoria(valoresGuardados.categorias, categoriaVigilador) || (esCategoriaGeneral ? valoresGuardados : undefined))
