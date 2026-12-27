@@ -6,7 +6,6 @@ import { useOperativo } from '@/contextos/contexto-operativo'
 import { useAutenticacion } from '@/contextos/contexto-autenticacion'
 import { supabase } from '@/servicios/supabase'
 import { eliminarTurnosDuplicados, obtenerIntervaloTurno } from '@/utilidades/calculo-horas-mes'
-import { normalizarCategoriaSalarial } from '@/utilidades/categorias-suvico'
 
 type FilaComputo = {
   id: string
