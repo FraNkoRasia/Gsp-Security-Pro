@@ -142,11 +142,14 @@ export const ComputosMensuales: React.FC = () => {
     // La nómina del cómputo se obtiene de los registros de ese objetivo y mes,
     // no de todo el historial de asignaciones. Así un vigilador trasladado
     // no aparece en dos objetivos por una asignación anterior sin turnos.
-    const turnosDelObjetivoMes = turnos.filter(t =>
-      t.id_objetivo === objetivoId &&
-      t.fecha.startsWith(mes) &&
-      t.estado !== 'reemplazado'
-    )
+    const inicioMes = new Date(`${mes}-01T00:00:00`)
+    const turnosDelObjetivoMes = turnos.filter(t => {
+      if (t.id_objetivo !== objetivoId || t.estado === 'reemplazado') return false
+      if (t.fecha.startsWith(mes)) return true
+      // Solo incorporamos turnos del mes anterior que alcancen el día 1 del mes consultado.
+      const { inicio, fin } = obtenerIntervaloTurno(t)
+      return inicio < inicioMes && fin > inicioMes
+    })
     const idsVigiladoresObjetivo = new Set(turnosDelObjetivoMes.map(t => t.id_vigilador))
     const vigiladoresObjetivo = vigiladores.filter(v => idsVigiladoresObjetivo.has(v.id))
     const turnosObjetivo = eliminarTurnosDuplicados(turnosDelObjetivoMes.filter(t =>
@@ -160,8 +163,17 @@ export const ComputosMensuales: React.FC = () => {
         const { inicio, fin } = obtenerIntervaloTurno(turno)
         for (let cursor = inicio.getTime(); cursor < fin.getTime(); cursor += 60000) {
           const fecha = new Date(cursor)
-          const esNocturna = fecha.getHours() >= 21 || fecha.getHours() < 6
+          const mesDelMinuto = fechaLocal(fecha)
           const esFeriado = feriados.includes(claveFecha(fecha))
+          const turnoComienzaEnMes = turno.fecha.startsWith(mes)
+          const minutoPerteneceAlMes = mesDelMinuto === mes
+          const minutoDeMesSiguiente = !minutoPerteneceAlMes && turnoComienzaEnMes
+          const minutoDeMesAnteriorEnDiaUno = minutoPerteneceAlMes && !turnoComienzaEnMes && fecha.getDate() === 1
+          // Excepción: el tramo feriado del día 1 se liquida en el mes real del feriado.
+          // Si el día 1 no está marcado como feriado, se conserva el turno completo en su mes de inicio.
+          if (minutoDeMesSiguiente && fecha.getDate() === 1 && esFeriado) continue
+          if (!turnoComienzaEnMes && !(minutoDeMesAnteriorEnDiaUno && esFeriado)) continue
+          const esNocturna = fecha.getHours() >= 21 || fecha.getHours() < 6
           horas++
           if (esNocturna) nocturnas++
           if (esFeriado && esNocturna) feriadoNocturno++
