@@ -48,7 +48,7 @@ export const CalculadoraSueldo: React.FC<CalculadoraSueldoProps> = ({ vigiladorI
   const idVigilador = vigiladorId || usuario?.id
   const esAdministrador = usuario?.rol === 'administrador' || usuario?.rol === 'super_administrador'
   const vigiladorLiquidacion = vigiladores.find(v => v.id === idVigilador || v.id_usuario === idVigilador)
-  const nombreVigilador = vigiladorLiquidacion ? `${vigiladorLiquidacion.nombre} ${vigiladorLiquidacion.apellido}`.trim() : (idVigilador === usuario?.id ? `${usuario.nombre} ${usuario.apellido}`.trim() : 'Vigilador')
+  const nombreVigilador = vigiladorLiquidacion ? `${vigiladorLiquidacion.nombre} ${vigiladorLiquidacion.apellido}`.trim() : (idVigilador === usuario?.id ? `${usuario?.nombre || ''} ${usuario?.apellido || ''}`.trim() : 'Vigilador')
   const [mes, setMes] = useState(() => mesInicial || fechaLocal(new Date()))
   useEffect(() => { if (mesInicial) setMes(mesInicial) }, [mesInicial])
   const [config, setConfig] = useState<ConfiguracionSalarial | null>(null)
