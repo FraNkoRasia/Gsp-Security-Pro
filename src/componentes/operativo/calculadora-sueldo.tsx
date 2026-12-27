@@ -6,7 +6,7 @@ import { useAutenticacion } from '@/contextos/contexto-autenticacion'
 import { supabase } from '@/servicios/supabase'
 import { CONFIG_INICIAL, type ConfiguracionSalarial } from '@/componentes/operativo/valores-salariales'
 import { eliminarTurnosDuplicados, obtenerIntervaloTurno } from '@/utilidades/calculo-horas-mes'
-import { buscarValoresCategoria } from '@/utilidades/categorias-suvico'
+import { buscarValoresCategoria, normalizarCategoriaSalarial } from '@/utilidades/categorias-suvico'
 
 const formatoPesos = (valor: number) => valor.toLocaleString('es-AR', { style: 'currency', currency: 'ARS', minimumFractionDigits: 2, maximumFractionDigits: 2 })
 const redondearImporte = (valor: number) => Math.round((valor + Number.EPSILON) * 100) / 100
@@ -102,7 +102,12 @@ export const CalculadoraSueldo: React.FC<CalculadoraSueldoProps> = ({ vigiladorI
         if (cancelado) return
         if (data?.valores) {
           const valoresGuardados = data.valores as Partial<ConfiguracionSalarial> & { _confirmado?: boolean; categorias?: Record<string, ConfiguracionSalarial> }
-          const valoresCategoria = valoresGuardados.categorias ? buscarValoresCategoria(valoresGuardados.categorias, categoriaVigilador) : valoresGuardados
+          const esCategoriaGeneral = normalizarCategoriaSalarial(categoriaVigilador) === 'vigiladores en general'
+          // Los valores históricos sin desglose pertenecen exclusivamente a Vigiladores en general.
+          // Nunca reutilizar el sueldo general para otra categoría: cada una debe tener su propia escala confirmada.
+          const valoresCategoria = valoresGuardados.categorias
+            ? (buscarValoresCategoria(valoresGuardados.categorias, categoriaVigilador) || (esCategoriaGeneral ? valoresGuardados : undefined))
+            : (esCategoriaGeneral ? valoresGuardados : undefined)
           if (!valoresCategoria) return
           const camposRequeridos = Object.keys(CONFIG_INICIAL) as (keyof ConfiguracionSalarial)[]
           const configuracionCompleta = camposRequeridos.every(campo =>
@@ -328,7 +333,7 @@ export const CalculadoraSueldo: React.FC<CalculadoraSueldoProps> = ({ vigiladorI
         </TarjetaContenido>
       </Tarjeta>
 
-      {cargandoConfiguracion ? <p className="text-sm text-slate-500">Cargando valores salariales del período...</p> : !configuracionDisponible || !config || !liquidacion ? <div className="rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-800 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-200">Los valores salariales de este período todavía no fueron confirmados por el administrador. La estimación estará disponible cuando se revisen y publiquen los importes correspondientes.</div> : <>
+      {cargandoConfiguracion ? <p className="text-sm text-slate-500">Cargando valores salariales del período...</p> : !configuracionDisponible || !config || !liquidacion ? <div className="rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-800 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-200">No hay valores salariales confirmados para la categoría «{categoriaVigilador || 'Sin categoría asignada'}» en este período. El administrador debe cargar y publicar los importes de esa categoría. No se utilizarán los valores de Vigiladores en general.</div> : <>
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
         {[
           { label: 'Jornadas', value: String(turnosMes.length), icon: <CalendarDays className="h-4 w-4" /> },
