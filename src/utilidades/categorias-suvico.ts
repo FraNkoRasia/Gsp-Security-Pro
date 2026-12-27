@@ -1,5 +1,5 @@
 export const CATEGORIAS_SUVICO = [
-  'Vigiladores en general',
+  'Vigilador General',
   'Vigilador Bombero y/o primeros auxilios',
   'Custodio de Primera',
   'Custodio Brigada',
@@ -14,7 +14,7 @@ export const CATEGORIAS_SUVICO = [
 
 export const normalizarCategoriaSalarial = (categoria: string | null | undefined): string => {
   const valor = (categoria || '').trim().toLocaleLowerCase('es-AR')
-  if (['vigiladores en general', 'vigilador general', 'vigilante general', 'vigiladores', 'vigilador'].includes(valor)) return 'vigiladores en general'
+  if (['vigiladores en general', 'vigilador general', 'vigilante general', 'vigiladores', 'vigilador'].includes(valor)) return 'vigilador general'
   if (['vigilador bombero', 'vigilador bombero y/o primeros auxilios'].includes(valor)) return 'vigilador bombero y/o primeros auxilios'
   if (valor === 'supervisor alarma' || valor === 'supervisión de alarma') return 'supervisor de alarma'
   if (valor === 'encargado de turno') return 'encargado de turno'
