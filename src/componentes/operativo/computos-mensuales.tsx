@@ -10,7 +10,6 @@ import { eliminarTurnosDuplicados, obtenerIntervaloTurno } from '@/utilidades/ca
 type FilaComputo = {
   id: string
   nombre: string
-  categoria: string
   horas: number
   extrasDiurnas: number
   extrasNocturnas: number
@@ -51,7 +50,6 @@ export const ComputosMensuales: React.FC = () => {
   }, [calendarioAbierto])
   const [anioCalendario, setAnioCalendario] = useState(() => Number(fechaLocal(new Date()).slice(0, 4)))
   const [vigiladorSeleccionadoId, setVigiladorSeleccionadoId] = useState('')
-  const [categoriasPorVigilador, setCategoriasPorVigilador] = useState<Record<string, string>>({})
   const [grillaCreada, setGrillaCreada] = useState(false)
   const [verificandoGrilla, setVerificandoGrilla] = useState(false)
 
@@ -215,7 +213,6 @@ export const ComputosMensuales: React.FC = () => {
       return {
         id: vigilador.id,
         nombre: `${vigilador.apellido} ${vigilador.nombre}`.trim(),
-        categoria: categoriasPorVigilador[vigilador.id] || 'Cargando categoría…',
         horas: totalHoras,
         extrasDiurnas: extrasDiurnas / 60,
         extrasNocturnas: extrasNocturnas / 60,
@@ -225,33 +222,8 @@ export const ComputosMensuales: React.FC = () => {
         ausencias: propios.filter(t => t.estado === 'ausente').length
       }
     }).sort((a,b) => a.nombre.localeCompare(b.nombre))
-  }, [objetivoId, mes, vigiladores, asignaciones, turnos, feriados, categoriasPorVigilador])
+  }, [objetivoId, mes, vigiladores, asignaciones, turnos, feriados])
   
-  // La categoría laboral se obtiene de la ficha técnica compartida por ambos roles.
-  useEffect(() => {
-    let cancelado = false
-    const cargarCategorias = async () => {
-      const ids = Array.from(new Set(vigiladores.filter(v => filas.some(f => f.id === v.id)).map(v => v.id)))
-      if (!ids.length || !supabase) { setCategoriasPorVigilador({}); return }
-      const { data, error: errorCategorias } = await supabase
-        .from('fichas_vigiladores')
-        .select('id_vigilador,categoria')
-        .in('id_vigilador', ids)
-      if (cancelado) return
-      if (errorCategorias) {
-        console.error('No se pudieron cargar las categorías para cómputos:', errorCategorias)
-        setCategoriasPorVigilador(Object.fromEntries(ids.map(id => [id, 'No disponible'])))
-        return
-      }
-      setCategoriasPorVigilador(Object.fromEntries(ids.map(id => {
-        const ficha = data?.find(item => item.id_vigilador === id)
-        return [id, ficha?.categoria || 'Sin categoría asignada']
-      })))
-    }
-    void cargarCategorias()
-    return () => { cancelado = true }
-  }, [vigiladores, objetivoId, mes, supabase])
-
   // La calculadora administrativa solo muestra liquidaciones de períodos cuya grilla fue creada y guardada.
   useEffect(() => {
     let cancelado = false
@@ -298,9 +270,9 @@ export const ComputosMensuales: React.FC = () => {
   const exportarPdf = () => {
     const objetivo = objetivos.find(o => o.id === objetivoId)
     const nombreObjetivo = objetivo?.nombre || 'Objetivo'
-    const encabezados = ['N°','Vigilador','Categoría','Hs. totales','Extras diurnas','Extras nocturnas','Hs. nocturnas','Básico','Presentismo','Viáticos','Feriados diurnos','Feriados nocturnos','Licencias','Ausencias','Suspensiones','Observaciones']
+    const encabezados = ['N°','Vigilador','Hs. totales','Extras diurnas','Extras nocturnas','Hs. nocturnas','Básico','Presentismo','Viáticos','Feriados diurnos','Feriados nocturnos','Licencias','Ausencias','Suspensiones','Observaciones']
     const celdas = filas.map((fila, indice) => [
-      indice + 1, fila.nombre, fila.categoria, formatoHoras(fila.horas), formatoHoras(fila.extrasDiurnas), formatoHoras(fila.extrasNocturnas), formatoHoras(fila.nocturnas),
+      indice + 1, fila.nombre, formatoHoras(fila.horas), formatoHoras(fila.extrasDiurnas), formatoHoras(fila.extrasNocturnas), formatoHoras(fila.nocturnas),
       '—', '—', '—', formatoHoras(fila.feriadoDiurno), formatoHoras(fila.feriadoNocturno),
       '—', fila.ausencias, '—', '—'
     ])
@@ -394,15 +366,15 @@ export const ComputosMensuales: React.FC = () => {
           <button type="button" onClick={exportarPdf} disabled={!filas.length || cargandoFeriados || Boolean(error)} className="inline-flex h-10 items-center gap-2 rounded-xl bg-blue-600 px-4 text-sm font-bold text-white transition hover:bg-blue-500 disabled:cursor-not-allowed disabled:opacity-50"><FileDown className="h-4 w-4"/>Exportar PDF</button>
         </div>
         <div className="overflow-x-auto">
-          <table className="w-full min-w-[1340px] border-collapse text-left text-sm">
+          <table className="w-full min-w-[1250px] border-collapse text-left text-sm">
             <thead className="bg-slate-50 text-[11px] uppercase tracking-wide text-slate-500 dark:bg-slate-900/70 dark:text-slate-400">
-              <tr>{['N°','Vigilador','Categoría','Hs. totales','Extras diurnas','Extras nocturnas','Hs. nocturnas','Básico','Presentismo','Viáticos','Feriados diurnos','Feriados nocturnos','Licencias','Ausencias','Suspensiones','Observaciones'].map(h=><th key={h} className="whitespace-nowrap px-3 py-3 font-bold">{h}</th>)}</tr>
+              <tr>{['N°','Vigilador','Hs. totales','Extras diurnas','Extras nocturnas','Hs. nocturnas','Básico','Presentismo','Viáticos','Feriados diurnos','Feriados nocturnos','Licencias','Ausencias','Suspensiones','Observaciones'].map(h=><th key={h} className="whitespace-nowrap px-3 py-3 font-bold">{h}</th>)}</tr>
             </thead>
             <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-              {filas.map((fila,i)=><tr key={fila.id} className="text-slate-700 dark:text-slate-200"><td className="px-3 py-3 text-slate-400">{i+1}</td><td className="whitespace-nowrap px-3 py-3 font-semibold">{fila.nombre}</td><td className="min-w-[190px] px-3 py-3"><span className="inline-flex max-w-[220px] rounded-lg border border-blue-200 bg-blue-50 px-2.5 py-1 text-xs font-semibold text-blue-800 dark:border-blue-900/70 dark:bg-blue-950/40 dark:text-blue-200">{fila.categoria}</span></td><td className="px-3 py-3 tabular-nums">{formatoHoras(fila.horas)}</td><td className="px-3 py-3 tabular-nums">{formatoHoras(fila.extrasDiurnas)}</td><td className="px-3 py-3 tabular-nums">{formatoHoras(fila.extrasNocturnas)}</td><td className="px-3 py-3 tabular-nums">{formatoHoras(fila.nocturnas)}</td><td className="px-3 py-3 text-slate-400">—</td><td className="px-3 py-3 text-slate-400">—</td><td className="px-3 py-3 text-slate-400">—</td><td className="px-3 py-3 font-semibold text-amber-600 dark:text-amber-300 tabular-nums">{formatoHoras(fila.feriadoDiurno)}</td><td className="px-3 py-3 font-semibold text-indigo-600 dark:text-indigo-300 tabular-nums">{formatoHoras(fila.feriadoNocturno)}</td><td className="px-3 py-3 text-slate-400">—</td><td className="px-3 py-3 tabular-nums">{fila.ausencias}</td><td className="px-3 py-3 text-slate-400">—</td><td className="px-3 py-3 text-slate-400">—</td></tr>)}
-              {!filas.length && <tr><td colSpan={16} className="px-4 py-10 text-center text-sm text-slate-500">{objetivoId ? 'No hay vigiladores asignados ni turnos para este objetivo en el período.' : 'Seleccioná un objetivo para consultar los cómputos.'}</td></tr>}
+              {filas.map((fila,i)=><tr key={fila.id} className="text-slate-700 dark:text-slate-200"><td className="px-3 py-3 text-slate-400">{i+1}</td><td className="whitespace-nowrap px-3 py-3 font-semibold">{fila.nombre}</td><td className="px-3 py-3 tabular-nums">{formatoHoras(fila.horas)}</td><td className="px-3 py-3 tabular-nums">{formatoHoras(fila.extrasDiurnas)}</td><td className="px-3 py-3 tabular-nums">{formatoHoras(fila.extrasNocturnas)}</td><td className="px-3 py-3 tabular-nums">{formatoHoras(fila.nocturnas)}</td><td className="px-3 py-3 text-slate-400">—</td><td className="px-3 py-3 text-slate-400">—</td><td className="px-3 py-3 text-slate-400">—</td><td className="px-3 py-3 font-semibold text-amber-600 dark:text-amber-300 tabular-nums">{formatoHoras(fila.feriadoDiurno)}</td><td className="px-3 py-3 font-semibold text-indigo-600 dark:text-indigo-300 tabular-nums">{formatoHoras(fila.feriadoNocturno)}</td><td className="px-3 py-3 text-slate-400">—</td><td className="px-3 py-3 tabular-nums">{fila.ausencias}</td><td className="px-3 py-3 text-slate-400">—</td><td className="px-3 py-3 text-slate-400">—</td></tr>)}
+              {!filas.length && <tr><td colSpan={15} className="px-4 py-10 text-center text-sm text-slate-500">{objetivoId ? 'No hay vigiladores asignados ni turnos para este objetivo en el período.' : 'Seleccioná un objetivo para consultar los cómputos.'}</td></tr>}
             </tbody>
-            {filas.length > 0 && <tfoot className="bg-slate-50 font-bold text-slate-900 dark:bg-slate-900/70 dark:text-white"><tr><td colSpan={3} className="px-3 py-3">Totales</td><td className="px-3 py-3">{formatoHoras(totalHoras)}</td><td className="px-3 py-3">{formatoHoras(totalExtrasDiurnas)}</td><td className="px-3 py-3">{formatoHoras(totalExtrasNocturnas)}</td><td className="px-3 py-3">{formatoHoras(filas.reduce((s,f)=>s+f.nocturnas,0))}</td><td colSpan={3}/><td className="px-3 py-3">{formatoHoras(totalFeriadosDiurnos)}</td><td className="px-3 py-3">{formatoHoras(totalFeriadosNocturnos)}</td><td colSpan={4}/></tr></tfoot>}
+            {filas.length > 0 && <tfoot className="bg-slate-50 font-bold text-slate-900 dark:bg-slate-900/70 dark:text-white"><tr><td colSpan={2} className="px-3 py-3">Totales</td><td className="px-3 py-3">{formatoHoras(totalHoras)}</td><td className="px-3 py-3">{formatoHoras(totalExtrasDiurnas)}</td><td className="px-3 py-3">{formatoHoras(totalExtrasNocturnas)}</td><td className="px-3 py-3">{formatoHoras(filas.reduce((s,f)=>s+f.nocturnas,0))}</td><td colSpan={3}/><td className="px-3 py-3">{formatoHoras(totalFeriadosDiurnos)}</td><td className="px-3 py-3">{formatoHoras(totalFeriadosNocturnos)}</td><td colSpan={4}/></tr></tfoot>}
           </table>
         </div>
         <p className="border-t border-slate-200 px-4 py-3 text-xs text-slate-500 dark:border-slate-800 dark:text-slate-400">Los guiones indican conceptos que todavía no tienen un registro estructurado en GSP. Las horas extras se calculan sobre las 200 horas mensuales, igual que en la calculadora actual. Los feriados se leen de las marcas manuales de la grilla del objetivo.</p>
@@ -411,7 +383,7 @@ export const ComputosMensuales: React.FC = () => {
       <section className="space-y-4 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-800 dark:bg-[#0C121E] sm:p-5">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div className="flex items-center gap-3"><div className="flex h-10 w-10 items-center justify-center rounded-xl bg-emerald-500/10 text-emerald-500"><Calculator className="h-5 w-5"/></div><div><h3 className="font-black text-slate-900 dark:text-white">Calculadora de sueldo por vigilador</h3><p className="text-xs text-slate-500 dark:text-slate-400">Consultá la estimación individual usando los turnos del período seleccionado.</p></div></div>
-          <label className="w-full space-y-1 text-xs font-bold text-slate-500 dark:text-slate-400 sm:max-w-xs"><span>Seleccionar vigilador</span><select value={vigiladorSeleccionadoId} onChange={e=>setVigiladorSeleccionadoId(e.target.value)} disabled={!filas.length} className="h-11 w-full rounded-xl border border-slate-300 bg-white px-3 text-sm font-semibold text-slate-900 outline-none focus:border-blue-500 dark:border-slate-700 dark:bg-slate-900 dark:text-white">{filas.map(f=><option key={f.id} value={f.id}>{f.nombre} · {f.categoria}</option>)}</select></label>
+          <label className="w-full space-y-1 text-xs font-bold text-slate-500 dark:text-slate-400 sm:max-w-xs"><span>Seleccionar vigilador</span><select value={vigiladorSeleccionadoId} onChange={e=>setVigiladorSeleccionadoId(e.target.value)} disabled={!filas.length} className="h-11 w-full rounded-xl border border-slate-300 bg-white px-3 text-sm font-semibold text-slate-900 outline-none focus:border-blue-500 dark:border-slate-700 dark:bg-slate-900 dark:text-white">{filas.map(f=><option key={f.id} value={f.id}>{f.nombre}</option>)}</select></label>
         </div>
         {verificandoGrilla ? <p className="rounded-xl bg-slate-50 p-4 text-sm text-slate-500 dark:bg-slate-900/60">Verificando la grilla del período...</p> : !grillaCreada ? <p className="rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-800 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-200">La calculadora estará disponible cuando el administrador haya creado y guardado la grilla de este mes.</p> : vigiladorSeleccionadoId ? <CalculadoraSueldo vigiladorId={vigiladorSeleccionadoId} mesInicial={mes} mostrarEncabezadoVigilador={false}/> : <p className="rounded-xl bg-slate-50 p-4 text-sm text-slate-500 dark:bg-slate-900/60">La grilla está creada, pero todavía no hay turnos de vigiladores para calcular.</p>}
       </section>
