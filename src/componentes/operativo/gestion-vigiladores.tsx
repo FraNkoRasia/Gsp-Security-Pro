@@ -42,6 +42,7 @@ export const GestionVigiladores: React.FC<{ idEmpresaSeleccionada?: string; idOb
 
   const [modalNuevoAbierto, setModalNuevoAbierto] = useState(false)
   const [cargandoEdicion, setCargandoEdicion] = useState(false)
+  const [guardandoVigilador, setGuardandoVigilador] = useState(false)
   const [idVigiladorCargandoEdicion, setIdVigiladorCargandoEdicion] = useState<string | null>(null)
   const [modalFichaAbierto, setModalFichaAbierto] = useState(false)
   const [modalHistorialAbierto, setModalHistorialAbierto] = useState(false)
@@ -261,52 +262,57 @@ export const GestionVigiladores: React.FC<{ idEmpresaSeleccionada?: string; idOb
       return
     }
 
-    if (vigiladorEditando) {
-      const errorEdicion = await editarVigilador(vigiladorEditando.id, {
+    setGuardandoVigilador(true)
+    try {
+      if (vigiladorEditando) {
+        const errorEdicion = await editarVigilador(vigiladorEditando.id, {
+          nombre: nombre.trim(),
+          apellido: apellido.trim(),
+          email: email.trim().toLowerCase(),
+          telefono: telefono.trim(),
+          dni: dni.trim(), fecha_nacimiento: fechaNacimiento, domicilio: domicilio.trim(),
+          contacto_emergencia_nombre: contactoEmergenciaNombre.trim(),
+          contacto_emergencia_telefono: contactoEmergenciaTelefono.trim(), fecha_ingreso: fechaIngreso,
+          categoria: categoria.trim(), tipo_contrato: tipoContrato,
+          fecha_fin_contrato: fechaFinContrato || null, notas_administrativas: notasAdministrativas.trim()
+        })
+        if (errorEdicion) {
+          setError(errorEdicion)
+          return
+        }
+        setModalNuevoAbierto(false)
+        return
+      }
+  
+      const errorCreacion = await crearVigilador({
         nombre: nombre.trim(),
         apellido: apellido.trim(),
         email: email.trim().toLowerCase(),
         telefono: telefono.trim(),
-        dni: dni.trim(), fecha_nacimiento: fechaNacimiento, domicilio: domicilio.trim(),
+        dni: dni.trim(),
+        fecha_nacimiento: fechaNacimiento,
+        domicilio: domicilio.trim(),
         contacto_emergencia_nombre: contactoEmergenciaNombre.trim(),
-        contacto_emergencia_telefono: contactoEmergenciaTelefono.trim(), fecha_ingreso: fechaIngreso,
-        categoria: categoria.trim(), tipo_contrato: tipoContrato,
-        fecha_fin_contrato: fechaFinContrato || null, notas_administrativas: notasAdministrativas.trim()
+        contacto_emergencia_telefono: contactoEmergenciaTelefono.trim(),
+        fecha_ingreso: fechaIngreso,
+        categoria: categoria.trim(),
+        tipo_contrato: tipoContrato.trim(),
+        fecha_fin_contrato: fechaFinContrato || null,
+        notas_administrativas: notasAdministrativas.trim(),
+        id_empresa: idEmpresaActiva,
+        id_objetivo_inicial: idObjetivoInicial
       })
-      if (errorEdicion) {
-        setError(errorEdicion)
+  
+      if (errorCreacion) {
+        setError(errorCreacion)
         return
       }
+  
       setModalNuevoAbierto(false)
-      return
+      window.location.reload()
+    } finally {
+      setGuardandoVigilador(false)
     }
-
-    const errorCreacion = await crearVigilador({
-      nombre: nombre.trim(),
-      apellido: apellido.trim(),
-      email: email.trim().toLowerCase(),
-      telefono: telefono.trim(),
-      dni: dni.trim(),
-      fecha_nacimiento: fechaNacimiento,
-      domicilio: domicilio.trim(),
-      contacto_emergencia_nombre: contactoEmergenciaNombre.trim(),
-      contacto_emergencia_telefono: contactoEmergenciaTelefono.trim(),
-      fecha_ingreso: fechaIngreso,
-      categoria: categoria.trim(),
-      tipo_contrato: tipoContrato.trim(),
-      fecha_fin_contrato: fechaFinContrato || null,
-      notas_administrativas: notasAdministrativas.trim(),
-      id_empresa: idEmpresaActiva,
-      id_objetivo_inicial: idObjetivoInicial
-    })
-
-    if (errorCreacion) {
-      setError(errorCreacion)
-      return
-    }
-
-    setModalNuevoAbierto(false)
-    window.location.reload()
   }
 
   // Historial del vigilador seleccionado
@@ -793,8 +799,8 @@ export const GestionVigiladores: React.FC<{ idEmpresaSeleccionada?: string; idOb
             <Boton type="button" variante="secundario" onClick={() => setModalNuevoAbierto(false)}>
               Cancelar
             </Boton>
-            <Boton type="submit" variante="primario" disabled={cargandoEdicion}>
-              {cargandoEdicion ? 'Cargando ficha...' : vigiladorEditando ? 'Guardar Cambios' : 'Dar de Alta'}
+            <Boton type="submit" variante="primario" disabled={cargandoEdicion || guardandoVigilador}>
+              {cargandoEdicion ? <><Loader2 className="mr-2 h-4 w-4 animate-spin" />Cargando ficha...</> : guardandoVigilador ? <><Loader2 className="mr-2 h-4 w-4 animate-spin" />{vigiladorEditando ? 'Guardando cambios...' : 'Creando vigilador...'}</> : vigiladorEditando ? 'Guardar Cambios' : 'Dar de Alta'}
             </Boton>
           </div>
         </form>
