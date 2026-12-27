@@ -40,6 +40,7 @@ export const CONFIG_INICIAL: ConfiguracionSalarial = {
   descuentoSindicatoViaticos: 3,
   redondeo: 0.45,
 }
+const CONFIG_VACIA = Object.fromEntries(Object.keys(CONFIG_INICIAL).map(campo => [campo, 0])) as ConfiguracionSalarial
 const fechaLocal = (fecha: Date) => `${fecha.getFullYear()}-${String(fecha.getMonth()+1).padStart(2,'0')}`
 
 export const ValoresSalariales: React.FC = () => {
@@ -57,9 +58,10 @@ export const ValoresSalariales: React.FC = () => {
   return()=>{document.removeEventListener('pointerdown',cerrarFuera);document.removeEventListener('keydown',cerrarEscape)}
  },[calendarioAbierto])
  const [anioCalendario,setAnioCalendario]=useState(()=>Number(fechaLocal(new Date()).slice(0,4)))
- const [config,setConfig]=useState<ConfiguracionSalarial>(CONFIG_INICIAL)
+ const [config,setConfig]=useState<ConfiguracionSalarial>(CONFIG_VACIA)
  const [cargando,setCargando]=useState(true)
  const [existe,setExiste]=useState(false)
+ const [copiando,setCopiando]=useState(false)
  const [pendiente,setPendiente]=useState(false)
  const [confirmar,setConfirmar]=useState(false)
  const [guardando,setGuardando]=useState(false)
@@ -67,28 +69,46 @@ export const ValoresSalariales: React.FC = () => {
  useEffect(()=>{let cancelado=false;const cargar=async()=>{
   setCargando(true)
   setExiste(false)
-  setConfig(CONFIG_INICIAL)
+  setConfig(CONFIG_VACIA)
   setPendiente(false)
   if(!usuario?.id_empresa||!supabase){setCargando(false);return}
   try{
    const {data,error}=await supabase.from('configuraciones_salariales_mensuales').select('valores').eq('id_empresa',usuario.id_empresa).eq('mes',`${mes}-01`).maybeSingle()
    if(error)throw error
    if(cancelado)return
-   if(data?.valores){const guardados=data.valores as Partial<ConfiguracionSalarial>;const valores={...CONFIG_INICIAL,...guardados};if(valores.porcentajeNocturno===20)valores.porcentajeNocturno=.1;const camposRequeridos=Object.keys(CONFIG_INICIAL) as (keyof ConfiguracionSalarial)[];const configuracionCompleta=camposRequeridos.every(campo=>typeof guardados[campo]==='number'&&Number.isFinite(guardados[campo]));setConfig(valores);setExiste(configuracionCompleta)}
-   else{setConfig(CONFIG_INICIAL);setExiste(false)}
+   if(data?.valores){const guardados=data.valores as Partial<ConfiguracionSalarial> & {_confirmado?:boolean};const valores={...CONFIG_VACIA,...guardados};if(valores.porcentajeNocturno===20)valores.porcentajeNocturno=.1;const camposRequeridos=Object.keys(CONFIG_INICIAL) as (keyof ConfiguracionSalarial)[];const configuracionCompleta=camposRequeridos.every(campo=>typeof guardados[campo]==='number'&&Number.isFinite(guardados[campo]));setConfig(valores);setExiste(configuracionCompleta&&guardados._confirmado!==false)}
+   else{setConfig(CONFIG_VACIA);setExiste(false)}
    setPendiente(false)
-  }catch(error){console.error('Error cargando valores salariales',error);if(!cancelado){setConfig(CONFIG_INICIAL);setExiste(false);setPendiente(false);window.alert('No se pudieron cargar los valores salariales.')}}
+  }catch(error){console.error('Error cargando valores salariales',error);if(!cancelado){setConfig(CONFIG_VACIA);setExiste(false);setPendiente(false);window.alert('No se pudieron cargar los valores salariales.')}}
   finally{if(!cancelado)setCargando(false)}
  };void cargar();return()=>{cancelado=true}},[mes,usuario?.id_empresa])
 
+ const copiarUltimosValores=async()=>{
+  if(!usuario?.id_empresa||!supabase)return
+  setCopiando(true)
+  try{
+   const {data,error}=await supabase.from('configuraciones_salariales_mensuales').select('mes,valores').eq('id_empresa',usuario.id_empresa).lt('mes',`${mes}-01`).order('mes',{ascending:false}).limit(24)
+   if(error)throw error
+   const campos=Object.keys(CONFIG_INICIAL) as (keyof ConfiguracionSalarial)[]
+   const anterior=(data||[]).find(fila=>{const valores=fila.valores as Partial<ConfiguracionSalarial> & {_confirmado?:boolean};return valores?._confirmado!==false&&campos.every(campo=>typeof valores[campo]==='number'&&Number.isFinite(valores[campo]))})
+   if(!anterior){window.alert('No hay un período anterior confirmado del que se puedan copiar valores. Podés cargar los importes manualmente.');return}
+   const guardados=anterior.valores as Partial<ConfiguracionSalarial>
+   const valores={...CONFIG_VACIA,...guardados}
+   if(valores.porcentajeNocturno===20)valores.porcentajeNocturno=.1
+   setConfig(valores);setExiste(false);setPendiente(true)
+  }catch(error){console.error('Error copiando valores salariales anteriores',error);window.alert('No se pudieron copiar los valores del período anterior.')}
+  finally{setCopiando(false)}
+ }
  const actualizar=(campo:keyof ConfiguracionSalarial,valor:string)=>{setConfig(actual=>({...actual,[campo]:Math.max(0,Number(valor)||0)}));setPendiente(true)}
  const guardar=async()=>{
   if(!usuario?.id||!usuario.id_empresa||!supabase){window.alert('No se pudo identificar la empresa.');return}
   setGuardando(true)
   try{
-   const {error}=await supabase.from('configuraciones_salariales_mensuales').upsert({id_usuario:usuario.id,id_empresa:usuario.id_empresa,mes:`${mes}-01`,valores:config,actualizado_por:usuario.id,actualizado_en:new Date().toISOString()},{onConflict:'id_empresa,mes'})
+   const confirmadoEn=new Date().toISOString()
+   const valoresConfirmados={...config,_confirmado:true,_confirmado_por:usuario.id,_confirmado_en:confirmadoEn}
+   const {error}=await supabase.from('configuraciones_salariales_mensuales').upsert({id_usuario:usuario.id,id_empresa:usuario.id_empresa,mes:`${mes}-01`,valores:valoresConfirmados,actualizado_por:usuario.id,actualizado_en:confirmadoEn},{onConflict:'id_empresa,mes'})
    if(error)throw error
-   setExiste(true);setPendiente(false);setConfirmar(false)
+   setConfig(config);setExiste(true);setPendiente(false);setConfirmar(false)
   }catch(error){console.error('Error guardando valores salariales',error);window.alert('No se pudieron guardar los valores salariales.')}
   finally{setGuardando(false)}
  }
@@ -109,8 +129,9 @@ export const ValoresSalariales: React.FC = () => {
    </div>
   </div>
   <Tarjeta><TarjetaContenido className="space-y-3 p-4 sm:p-5">
-   <div className="flex flex-wrap items-center justify-between gap-2"><h3 className="font-bold text-slate-900 dark:text-white">Parámetros de {nombreMes}</h3><span className={`rounded-full px-2.5 py-1 text-xs font-bold ${existe?'bg-emerald-100 text-emerald-700':'bg-amber-100 text-amber-700'}`}>{existe?'Configuración guardada':'Mes sin configurar'}</span></div>
+   <div className="flex flex-wrap items-center justify-between gap-2"><h3 className="font-bold text-slate-900 dark:text-white">Parámetros de {nombreMes}</h3><span className={`rounded-full px-2.5 py-1 text-xs font-bold ${existe?'bg-emerald-100 text-emerald-700':'bg-amber-100 text-amber-700'}`}>{existe?'Confirmado y publicado':pendiente?'Borrador sin confirmar':'Pendiente de configuración'}</span></div>
    {cargando?<p className="py-6 text-center text-sm text-slate-500">Cargando valores salariales...</p>:<>
+    {!existe&&<div className="flex flex-col gap-3 rounded-xl border border-amber-300 bg-amber-50 p-3 dark:border-amber-500/30 dark:bg-amber-500/10 sm:flex-row sm:items-center sm:justify-between"><div><p className="text-sm font-bold text-amber-900 dark:text-amber-200">Este período todavía no está confirmado.</p><p className="mt-1 text-xs text-amber-800 dark:text-amber-300">Los importes que edites acá no estarán disponibles para los vigiladores hasta que confirmes y publiques el período.</p></div><button type="button" onClick={copiarUltimosValores} disabled={copiando||guardando} className="inline-flex min-h-10 shrink-0 items-center justify-center gap-2 rounded-xl border border-amber-400 bg-white px-3 py-2 text-xs font-bold text-amber-900 disabled:opacity-50 dark:border-amber-500/40 dark:bg-slate-900 dark:text-amber-200"><Save className="h-4 w-4"/>{copiando?'Copiando...':'Copiar último mes confirmado'}</button></div>
     <div className="grid grid-cols-1 gap-3 pt-2 sm:grid-cols-2">
      {([
       ['basico','Sueldo básico'],['presentismo','Presentismo'],['viaticos','Viáticos'],['noRemunerativo','Suma no remunerativa'],
@@ -121,10 +142,10 @@ export const ValoresSalariales: React.FC = () => {
       ['descuentoObraSocialNoRemunerativo','Obra social no remunerativa (%)'],['redondeo','Redondeo del recibo ($)'],
      ] as [keyof ConfiguracionSalarial,string][]).map(([campo,label])=><label key={campo} className="space-y-1 text-xs font-semibold text-slate-600 dark:text-slate-300"><span>{label}</span><input type="number" min="0" step="any" value={config[campo]} onChange={e=>actualizar(campo,e.target.value)} className="min-h-10 w-full rounded-xl border border-slate-300 bg-white px-3 text-sm text-slate-900 dark:border-slate-700 dark:bg-[#0A0F1A] dark:text-white"/></label>)}
     </div>
-    <div className="flex flex-col gap-2 border-t border-slate-200 pt-3 dark:border-slate-700 sm:flex-row sm:items-center sm:justify-between"><p className="text-xs text-slate-500 dark:text-slate-400">{pendiente?'Tenés cambios sin guardar.':existe?'Los cambios están guardados.':'Valores de plantilla. Revisalos y guardalos para habilitar la calculadora.'}</p><button type="button" onClick={()=>setConfirmar(true)} disabled={(!pendiente && existe)||guardando} className="inline-flex min-h-10 items-center justify-center gap-2 rounded-xl bg-blue-600 px-4 py-2 text-sm font-bold text-white disabled:opacity-50"><Save className="h-4 w-4"/>Guardar cambios</button></div>
+    <div className="flex flex-col gap-2 border-t border-slate-200 pt-3 dark:border-slate-700 sm:flex-row sm:items-center sm:justify-between"><p className="text-xs text-slate-500 dark:text-slate-400">{pendiente?'Tenés cambios sin confirmar.':existe?'Los valores de este período están confirmados.':'Completá o copiá los importes y confirmalos para publicarlos.'}</p><button type="button" onClick={()=>setConfirmar(true)} disabled={(!pendiente && existe)||guardando} className="inline-flex min-h-10 items-center justify-center gap-2 rounded-xl bg-blue-600 px-4 py-2 text-sm font-bold text-white disabled:opacity-50"><Save className="h-4 w-4"/>Confirmar y publicar</button></div>
     <p className="text-xs leading-5 text-amber-700 dark:text-amber-300">Los valores se comparten con todos los vigiladores. Cada período conserva su configuración. La antigüedad se calcula automáticamente desde la fecha de ingreso de la ficha técnica y no requiere configuración manual.</p>
    </>}
   </TarjetaContenido></Tarjeta>
-  {confirmar&&<div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm" role="presentation" onMouseDown={e=>{if(e.target===e.currentTarget&&!guardando)setConfirmar(false)}}><div role="dialog" aria-modal="true" className="w-full max-w-md rounded-2xl bg-white p-5 shadow-2xl dark:bg-[#111827]"><h3 className="text-lg font-bold text-slate-900 dark:text-white">Confirmar cambios</h3><p className="mt-2 text-sm text-slate-600 dark:text-slate-300">¿Guardar los valores de <strong className="capitalize">{nombreMes}</strong> para todos los vigiladores?</p><div className="mt-6 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end"><button type="button" onClick={()=>setConfirmar(false)} disabled={guardando} className="min-h-11 rounded-xl border px-4 py-2 text-sm">Cancelar</button><button type="button" onClick={guardar} disabled={guardando} className="min-h-11 rounded-xl bg-blue-600 px-4 py-2 text-sm font-bold text-white">{guardando?'Guardando...':'Confirmar y guardar'}</button></div></div></div>}
+  {confirmar&&<div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm" role="presentation" onMouseDown={e=>{if(e.target===e.currentTarget&&!guardando)setConfirmar(false)}}><div role="dialog" aria-modal="true" className="w-full max-w-md rounded-2xl bg-white p-5 shadow-2xl dark:bg-[#111827]"><h3 className="text-lg font-bold text-slate-900 dark:text-white">Confirmar valores salariales</h3><p className="mt-2 text-sm text-slate-600 dark:text-slate-300">¿Confirmar y publicar los valores de <strong className="capitalize">{nombreMes}</strong> para todos los vigiladores?</p><div className="mt-6 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end"><button type="button" onClick={()=>setConfirmar(false)} disabled={guardando} className="min-h-11 rounded-xl border px-4 py-2 text-sm">Cancelar</button><button type="button" onClick={guardar} disabled={guardando} className="min-h-11 rounded-xl bg-blue-600 px-4 py-2 text-sm font-bold text-white">{guardando?'Guardando...':'Confirmar y guardar'}</button></div></div></div>}
  </div>
 }
